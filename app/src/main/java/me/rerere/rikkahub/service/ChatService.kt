@@ -84,8 +84,6 @@ import me.rerere.rikkahub.data.model.withoutConversationFields
 import me.rerere.rikkahub.data.model.withoutUnresumableToolCalls
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.FolderRepository
-import me.rerere.rikkahub.web.BadRequestException
-import me.rerere.rikkahub.web.NotFoundException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -334,7 +332,7 @@ class ChatService(
         )
     }
 
-    /** 持有会话引用并确保已加载后执行 [block]；[createIfMissing] 为 false 时数据库里没有就抛 NotFoundException */
+    /** 持有会话引用并确保已加载后执行 [block]；[createIfMissing] 为 false 时数据库里没有就抛 ConversationNotFoundException */
     private suspend fun <T> withLoadedSession(
         conversationId: Uuid,
         createIfMissing: Boolean = true,
@@ -344,7 +342,7 @@ class ChatService(
         session.initialize(
             load = { loadConversation(conversationId) },
             create = {
-                if (!createIfMissing) throw NotFoundException("Conversation not found")
+                if (!createIfMissing) throw ConversationNotFoundException("Conversation not found")
                 newConversation(conversationId, newConversationAssistantId)
             },
         )
@@ -464,25 +462,6 @@ class ChatService(
         }
     }
 
-    /** Enqueue immediately; the result belongs to this item even after edits or later turns. */
-    fun enqueueVoiceMessage(conversationId: Uuid, text: String): Deferred<String?> {
-        val session = sessionManager.getOrCreate(conversationId)
-        val reply = CompletableDeferred<String?>()
-        synchronized(session) {
-            check(text.isNotBlank()) { context.getString(R.string.chat_page_voice_empty) }
-            check(!session.inbox.state.value.paused || session.inbox.state.value.messages.isEmpty()) {
-                context.getString(R.string.chat_page_voice_resume_queue)
-            }
-            check(!session.state.value.isAwaitingToolApproval) {
-                context.getString(R.string.chat_page_voice_tools_before_resume)
-            }
-            if (session.inbox.state.value.messages.isEmpty()) session.inbox.resume()
-            session.inbox.enqueue(listOf(UIMessagePart.Text(text)), reply = reply)
-            dispatchInbox(conversationId)
-        }
-        return reply
-    }
-
     /**
      * 放入一条运行时通知，例如后台命令结束。
      * 正在生成时这一轮在下一步请求模型前取走；空闲时主动开一轮，不用等用户再发消息。
@@ -579,7 +558,7 @@ class ChatService(
                 // 通知来自已经开始过的会话；会话刚被删除时不能重新创建
                 session.initialize(
                     load = { loadConversation(conversationId) },
-                    create = { throw NotFoundException("Conversation not found") },
+                    create = { throw ConversationNotFoundException("Conversation not found") },
                 )
                 // 加载前不知道是否在等审批；审批后执行完工具，这一轮会自己取走通知
                 if (session.state.value.isAwaitingToolApproval) return@launchGenerationJob
@@ -590,7 +569,7 @@ class ChatService(
                 session.flush()
                 runTurn(session)
                 _generationDoneFlow.emit(conversationId)
-            } catch (e: NotFoundException) {
+            } catch (e: ConversationNotFoundException) {
                 Log.w(TAG, "sendQueuedNotices: conversation $conversationId not found, dropping notices")
                 session.inbox.takeNotices()
             } catch (e: Exception) {
@@ -1508,7 +1487,7 @@ class ChatService(
         val source = withLoadedSession(conversationId) { it.state.value }
         val existingTitles = conversationRepo.getTitlesOfAssistant(source.assistantId)
         val fork = source.fork(messageId, existingTitles, copyFile = ::copyChatFile)
-            ?: throw NotFoundException("Message not found")
+            ?: throw IllegalStateException("Message not found")
         // 新会话直接落库，打开时再从数据库加载
         val forkConversation = conversationStore.prepareWrite()(fork)
         conversationRepo.insertConversation(forkConversation)
@@ -1526,9 +1505,9 @@ class ChatService(
     ) {
         mutate(conversationId) { conversation ->
             val targetNode = conversation.messageNodes.firstOrNull { it.id == nodeId }
-                ?: throw NotFoundException("Message node not found")
+                ?: throw IllegalStateException("Message node not found")
             if (selectIndex !in targetNode.messages.indices) {
-                throw BadRequestException("Invalid selectIndex")
+                throw IllegalArgumentException("Invalid selectIndex")
             }
             if (targetNode.selectIndex == selectIndex) return@mutate conversation
             conversation.selectBranch(nodeId, selectIndex)
@@ -1548,7 +1527,7 @@ class ChatService(
     ) {
         mutate(conversationId) { conversation ->
             conversation.deleteMessage(messageId)
-                ?: if (failIfMissing) throw NotFoundException("Message not found") else conversation
+                ?: if (failIfMissing) throw IllegalStateException("Message not found") else conversation
         }
     }
 
@@ -1575,3 +1554,5 @@ class ChatService(
 // 一批工具按顺序执行，最后一个有了结果就是都执行完了；模型开始回复后末尾是新内容，不再成立
 private fun UIMessage.endsWithExecutedTool(): Boolean =
     (parts.lastOrNull() as? UIMessagePart.Tool)?.isExecuted == true
+
+private class ConversationNotFoundException(message: String) : IllegalStateException(message)

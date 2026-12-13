@@ -28,7 +28,7 @@ import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.FileExport
 import me.rerere.hugeicons.stroke.FileImport
 import me.rerere.rikkahub.R
-import me.rerere.rikkahub.data.datastore.WebDavConfig
+import me.rerere.rikkahub.data.sync.LocalBackupItem
 import me.rerere.rikkahub.data.sync.importer.DeepSeekImportResult
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.context.LocalToaster
@@ -193,13 +193,13 @@ fun ImportExportTab(
             title = { Text(stringResource(R.string.backup_page_local_backup_export)) },
         ) {
             backupContentItem(
-                options = WebDavConfig.BackupItem.entries,
+                options = LocalBackupItem.entries,
                 selected = selectedBackupItems,
                 onChange = { vm.updateLocalBackupItems(it) },
             ) { item ->
                 when (item) {
-                    WebDavConfig.BackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
-                    WebDavConfig.BackupItem.FILES -> stringResource(R.string.backup_page_files)
+                    LocalBackupItem.DATABASE -> stringResource(R.string.backup_page_chat_records)
+                    LocalBackupItem.FILES -> stringResource(R.string.backup_page_files)
                 }
             }
             item(
@@ -207,7 +207,7 @@ fun ImportExportTab(
                     {
                         val timestamp = LocalDateTime.now()
                             .format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-                        createDocumentLauncher.launch("rikkahub_backup_$timestamp.zip")
+                        createDocumentLauncher.launch("9527_backup_$timestamp.zip")
                     }
                 } else null,
                 headlineContent = { Text(stringResource(R.string.backup_page_local_backup_export)) },

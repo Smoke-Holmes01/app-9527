@@ -40,8 +40,6 @@ internal fun Conversation.fork(
             )
         },
         customSystemPrompt = customSystemPrompt,
-        modeInjectionIds = modeInjectionIds,
-        lorebookIds = lorebookIds,
         config = config,
         workspaceCwd = workspaceCwd,
         folderId = folderId,

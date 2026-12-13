@@ -19,7 +19,10 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import me.rerere.rikkahub.data.model.Lorebook
+import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.ui.theme.CustomTheme
+import me.rerere.search.SearchServiceOptions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,36 +82,40 @@ class SettingsStoreTest {
     @Test
     fun `resetting an oversized stored field shrinks it on disk and keeps the rest`() = runBlocking {
         val store = open().store
-        val big = Lorebook(name = "big", description = "x".repeat(200_000))
-        store.update { it.copy(lorebooks = listOf(big), titlePrompt = "kept") }
+        val big = CustomTheme(id = "big", name = "x".repeat(200_000))
+        store.update { it.copy(customThemes = listOf(big), titlePrompt = "kept") }
         val (key, chars) = store.largeStoredFieldsFlow(minChars = 100_000).first().single()
-        assertEquals(SettingsStore.LOREBOOKS.name, key)
+        assertEquals(SettingsStore.CUSTOM_THEMES.name, key)
         assertTrue(chars >= 200_000)
 
         // 和安全模式一样：重启后的第一次写入就是清理
         val restarted = open().store
         restarted.resetStoredField(key)
 
-        assertEquals(emptyList<Lorebook>(), restarted.settingsFlow.value.lorebooks)
+        assertEquals(emptyList<CustomTheme>(), restarted.settingsFlow.value.customThemes)
         assertEquals(emptyList<Pair<String, Int>>(), restarted.largeStoredFieldsFlow(minChars = 100_000).first())
         val reloaded = reopened()
-        assertEquals(emptyList<Lorebook>(), reloaded.lorebooks)
+        assertEquals(emptyList<CustomTheme>(), reloaded.customThemes)
         assertEquals("kept", reloaded.titlePrompt)
     }
 
     @Test
     fun `concurrent updates are all applied`() = runBlocking {
         val store = open().store
-        store.update { it.copy(webServerPort = 0) }
+        store.update { it.copy(displaySetting = it.displaySetting.copy(pasteLongTextThreshold = 0)) }
 
         (1..8).map {
             launch(Dispatchers.Default) {
-                repeat(50) { store.update { it.copy(webServerPort = it.webServerPort + 1) } }
+                repeat(50) {
+                    store.update {
+                        it.copy(displaySetting = it.displaySetting.copy(pasteLongTextThreshold = it.displaySetting.pasteLongTextThreshold + 1))
+                    }
+                }
             }
         }.joinAll()
 
-        assertEquals(400, store.settingsFlow.value.webServerPort)
-        assertEquals(400, reopened().webServerPort)
+        assertEquals(400, store.settingsFlow.value.displaySetting.pasteLongTextThreshold)
+        assertEquals(400, reopened().displaySetting.pasteLongTextThreshold)
     }
 
     @Test
@@ -119,17 +126,21 @@ class SettingsStoreTest {
         val gate = CompletableDeferred<Unit>()
         opened.disk.writeGate = gate
 
-        val first = launch(start = CoroutineStart.UNDISPATCHED) { store.update { it.copy(webServerPort = 9001) } }
+        val first = launch(start = CoroutineStart.UNDISPATCHED) {
+            store.update { it.copy(displaySetting = it.displaySetting.copy(pasteLongTextThreshold = 9001)) }
+        }
         while (opened.disk.writes.get() == 0) delay(1)
-        val rest = (9002..9050).map { port ->
-            launch(start = CoroutineStart.UNDISPATCHED) { store.update { it.copy(webServerPort = port) } }
+        val rest = (9002..9050).map { threshold ->
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                store.update { it.copy(displaySetting = it.displaySetting.copy(pasteLongTextThreshold = threshold)) }
+            }
         }
         gate.complete(Unit)
         (rest + first).joinAll()
 
         assertEquals(2, opened.disk.writes.get())
-        assertEquals(9050, store.settingsFlow.value.webServerPort)
-        assertEquals(9050, reopened().webServerPort)
+        assertEquals(9050, store.settingsFlow.value.displaySetting.pasteLongTextThreshold)
+        assertEquals(9050, reopened().displaySetting.pasteLongTextThreshold)
     }
 
     @Test
@@ -194,13 +205,54 @@ class SettingsStoreTest {
     }
 
     @Test
-    fun `first launch offers the built-in mode injection until the user removes it`() = runBlocking {
+    fun `first launch offers the four default built-in providers`() = runBlocking {
         val store = open().store
-        assertEquals(DEFAULT_MODE_INJECTIONS, store.awaitLoaded().modeInjections)
 
-        store.update { it.copy(modeInjections = emptyList()) }
+        assertEquals(
+            listOf("Google", "OpenAI", "Claude", "DeepSeek"),
+            store.awaitLoaded().providers.map { it.name },
+        )
+    }
 
-        assertEquals(emptyList<Any>(), reopened().modeInjections)
+    @Test
+    fun `legacy removed built-in providers are pruned when unconfigured or trial, and kept as custom when configured`() = runBlocking {
+        val unusedLegacyId = LEGACY_REMOVED_BUILTIN_PROVIDER_IDS.first { it != SEAN_AI_PROVIDER_ID }
+        val configuredKeyLegacyId = LEGACY_REMOVED_BUILTIN_PROVIDER_IDS.last { it != SEAN_AI_PROVIDER_ID && it != unusedLegacyId }
+        val configuredModelLegacyId = LEGACY_REMOVED_BUILTIN_PROVIDER_IDS.first {
+            it != SEAN_AI_PROVIDER_ID && it != unusedLegacyId && it != configuredKeyLegacyId
+        }
+        val legacyProviders = listOf(
+            ProviderSetting.OpenAI(id = unusedLegacyId, name = "Unused", builtIn = true),
+            ProviderSetting.OpenAI(
+                id = SEAN_AI_PROVIDER_ID,
+                name = "Sean AI",
+                apiKey = SEAN_AI_TRIAL_API_KEY,
+                models = listOf(Model(modelId = "trial", displayName = "Trial")),
+                builtIn = true,
+            ),
+            ProviderSetting.OpenAI(
+                id = configuredKeyLegacyId,
+                name = "Configured Key",
+                apiKey = "sk-user",
+                builtIn = true,
+            ),
+            ProviderSetting.OpenAI(
+                id = configuredModelLegacyId,
+                name = "Configured Model",
+                models = listOf(Model(modelId = "custom", displayName = "Custom")),
+                builtIn = true,
+            ),
+        )
+
+        val normalized = Settings(providers = legacyProviders).withBuiltInDefaults()
+        val byId = normalized.providers.associateBy { it.id }
+
+        assertFalse(unusedLegacyId in byId)
+        assertFalse(SEAN_AI_PROVIDER_ID in byId)
+        assertEquals(false, byId[configuredKeyLegacyId]?.builtIn)
+        assertEquals("sk-user", (byId[configuredKeyLegacyId] as? ProviderSetting.OpenAI)?.apiKey)
+        assertEquals(false, byId[configuredModelLegacyId]?.builtIn)
+        assertEquals(DEFAULT_PROVIDERS.map { it.id }.toSet(), DEFAULT_PROVIDERS.map { it.id }.intersect(byId.keys))
     }
 
     @Test
@@ -257,6 +309,32 @@ class SettingsStoreTest {
         update.join()
 
         assertEquals("kept", reopened().titlePrompt)
+    }
+
+    @Test
+    fun `legacy RikkaHub search service is removed and falls back to default`() {
+        @Suppress("DEPRECATION")
+        val legacyOnly = Settings(
+            searchServices = listOf(SearchServiceOptions.RikkaHubOptions(apiKey = "old")),
+            searchServiceSelected = 0,
+        ).normalized()
+
+        assertEquals(1, legacyOnly.searchServices.size)
+        assertTrue(legacyOnly.searchServices.single() is SearchServiceOptions.BingLocalOptions)
+        assertEquals(0, legacyOnly.searchServiceSelected)
+
+        @Suppress("DEPRECATION")
+        val mixed = Settings(
+            searchServices = listOf(
+                SearchServiceOptions.BingLocalOptions(),
+                SearchServiceOptions.RikkaHubOptions(apiKey = "old"),
+            ),
+            searchServiceSelected = 1,
+        ).normalized()
+
+        assertEquals(1, mixed.searchServices.size)
+        assertTrue(mixed.searchServices.single() is SearchServiceOptions.BingLocalOptions)
+        assertEquals(0, mixed.searchServiceSelected)
     }
 }
 

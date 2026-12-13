@@ -53,6 +53,7 @@ import me.rerere.hugeicons.stroke.Package01
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.Tools
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.datastore.findLinkedChatProvider
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.AutoAIIcon
 import me.rerere.rikkahub.ui.components.ui.PagerTab
@@ -93,11 +94,14 @@ fun SettingMediaProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
     var draft by remember { mutableStateOf(provider) }
     var expanded by rememberSaveable { mutableStateOf(true) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    val linkedSource = remember(settings.providers, draft.linkedProviderId) {
+        settings.findLinkedChatProvider(draft)
+    }
 
     val onSave = {
-        // 没填模型 ID 的模型、没填名字的请求头不保存
+        // 没填模型 ID 的手动模型、没填名字的请求头不保存
         val saved = draft.copyProvider(
-            models = draft.models.filter { it.modelId.isNotBlank() },
+            models = draft.models.filter { it.linkedModelId != null || it.modelId.isNotBlank() },
             customHeaders = draft.customHeaders.filter { it.name.isNotBlank() },
         )
         vm.updateSettings { latest ->
@@ -171,18 +175,21 @@ fun SettingMediaProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                     when (MediaProviderDetailTab.entries[page]) {
                         MediaProviderDetailTab.BASIC -> MediaGenerationProviderBasicConfigure(
                             setting = draft,
+                            linkedSource = linkedSource,
                             onValueChange = { draft = it },
                             modifier = pageModifier,
                         )
 
                         MediaProviderDetailTab.MODELS -> MediaGenerationProviderModelsConfigure(
                             setting = draft,
+                            linkedSource = linkedSource,
                             onValueChange = { draft = it },
                             modifier = pageModifier,
                         )
 
                         MediaProviderDetailTab.ADVANCED -> MediaGenerationProviderAdvancedConfigure(
                             setting = draft,
+                            linkedSource = linkedSource,
                             onValueChange = { draft = it },
                             modifier = pageModifier,
                         )

@@ -33,7 +33,13 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-/** Shared archive format and restore lifecycle for local, WebDAV and S3 backups. */
+/** 本地备份包含的数据项 */
+enum class LocalBackupItem {
+    DATABASE,
+    FILES,
+}
+
+/** Shared archive format and restore lifecycle for local backups. */
 class BackupManager(
     private val context: Context,
     private val database: AppDatabase,

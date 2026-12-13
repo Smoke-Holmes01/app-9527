@@ -12,6 +12,7 @@ enum class MediaKind {
 
 /**
  * 厂商下的一个模型。[modelId] 是下发给接口的模型名，[kind] 决定适配器走图像还是视频协议。
+ * [linkedModelId] 非空时表示关联自聊天提供商里的对应模型 ID，运行时会同步其最新的 modelId 和 displayName。
  */
 @Serializable
 data class MediaGenerationModel(
@@ -19,4 +20,5 @@ data class MediaGenerationModel(
     val kind: MediaKind,
     val displayName: String = "",
     val id: Uuid = Uuid.random(),
+    val linkedModelId: Uuid? = null,
 )

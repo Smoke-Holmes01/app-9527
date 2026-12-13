@@ -27,6 +27,12 @@ sealed class MediaGenerationProviderSetting {
     // 用户自定义的请求头，同名时覆盖适配器内置的请求头（包括 Authorization）
     abstract val customHeaders: List<MediaGenerationCustomHeader>
 
+    // 绑定的聊天提供商 ID；非空时运行时会实时同步该提供商的凭据、请求头与关联模型
+    abstract val linkedProviderId: Uuid?
+
+    // 关联模式下是否使用媒体配置自身的 baseUrl（为 false 时动态同步原提供商的 baseUrl）
+    abstract val useCustomBaseUrl: Boolean
+
     // What our adapter implements, not every API offered by this vendor.
     abstract val supportedKinds: Set<MediaKind>
 
@@ -62,6 +68,8 @@ sealed class MediaGenerationProviderSetting {
         baseUrl: String = this.baseUrl,
         models: List<MediaGenerationModel> = this.models,
         customHeaders: List<MediaGenerationCustomHeader> = this.customHeaders,
+        linkedProviderId: Uuid? = this.linkedProviderId,
+        useCustomBaseUrl: Boolean = this.useCustomBaseUrl,
     ): MediaGenerationProviderSetting
 
     @Serializable
@@ -76,6 +84,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "gpt-image-2.5-flare", kind = MediaKind.IMAGE),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.IMAGE)
@@ -87,6 +97,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -95,6 +107,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
     }
@@ -117,6 +131,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "happywan", kind = MediaKind.VIDEO),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.IMAGE, MediaKind.VIDEO)
@@ -128,6 +144,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -136,6 +154,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
 
@@ -156,6 +176,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "doubao-seedance-2-5-260628", kind = MediaKind.VIDEO),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.IMAGE, MediaKind.VIDEO)
@@ -167,6 +189,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -175,6 +199,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
     }
@@ -190,6 +216,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "MiniMax-H3", kind = MediaKind.VIDEO),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.VIDEO)
@@ -204,6 +232,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -212,6 +242,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
     }
@@ -229,6 +261,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "google/veo-3.1", kind = MediaKind.VIDEO),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.IMAGE, MediaKind.VIDEO)
@@ -242,6 +276,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -250,6 +286,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
     }
@@ -268,6 +306,8 @@ sealed class MediaGenerationProviderSetting {
             MediaGenerationModel(modelId = "MiniMax-H3", kind = MediaKind.VIDEO),
         ),
         override val customHeaders: List<MediaGenerationCustomHeader> = emptyList(),
+        override val linkedProviderId: Uuid? = null,
+        override val useCustomBaseUrl: Boolean = false,
     ) : MediaGenerationProviderSetting() {
         override val supportedKinds: Set<MediaKind>
             get() = setOf(MediaKind.IMAGE, MediaKind.VIDEO)
@@ -279,6 +319,8 @@ sealed class MediaGenerationProviderSetting {
             baseUrl: String,
             models: List<MediaGenerationModel>,
             customHeaders: List<MediaGenerationCustomHeader>,
+            linkedProviderId: Uuid?,
+            useCustomBaseUrl: Boolean,
         ): MediaGenerationProviderSetting {
             return this.copy(
                 id = id,
@@ -287,6 +329,8 @@ sealed class MediaGenerationProviderSetting {
                 baseUrl = baseUrl,
                 models = models,
                 customHeaders = customHeaders,
+                linkedProviderId = linkedProviderId,
+                useCustomBaseUrl = useCustomBaseUrl,
             )
         }
     }

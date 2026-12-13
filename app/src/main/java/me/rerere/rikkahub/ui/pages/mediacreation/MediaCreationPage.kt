@@ -81,6 +81,7 @@ import me.rerere.hugeicons.stroke.ImageToVideo
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.resolvedMediaGenerationProviders
 import me.rerere.rikkahub.data.model.MediaCreationNode
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.context.LocalNavController
@@ -186,6 +187,7 @@ fun MediaCreationPage(id: String) {
     ) { innerPadding ->
         // 底部的安全区和键盘留给输入区自己处理
         val layoutDirection = LocalLayoutDirection.current
+        val resolvedProviders = remember(settings) { settings.resolvedMediaGenerationProviders() }
         Column(
             modifier = Modifier
                 .padding(
@@ -205,7 +207,7 @@ fun MediaCreationPage(id: String) {
                     nodes = nodes,
                     editingNodeId = draft.editingNodeId,
                     selectedNodes = selectedNodes,
-                    hasModels = settings.mediaGenerationProviders.any { it.models.isNotEmpty() },
+                    hasModels = resolvedProviders.any { it.models.isNotEmpty() },
                     onOpenMediaSettings = { navController.navigate(Screen.SettingMedia) },
                 )
             }
@@ -222,7 +224,7 @@ fun MediaCreationPage(id: String) {
                     vm = vm,
                     draft = draft,
                     selection = selection,
-                    providers = settings.mediaGenerationProviders,
+                    providers = resolvedProviders,
                     recentOutputs = recentOutputs,
                     uploadConfigured = uploadConfigured,
                     onOpenMediaSettings = { navController.navigate(Screen.SettingMedia) },

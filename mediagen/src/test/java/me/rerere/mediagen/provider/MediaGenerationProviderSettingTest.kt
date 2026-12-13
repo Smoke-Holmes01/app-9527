@@ -6,8 +6,10 @@ import me.rerere.mediagen.model.MediaGenerationModel
 import me.rerere.mediagen.model.MediaKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.uuid.Uuid
 
 class MediaGenerationProviderSettingTest {
     @Test
@@ -56,5 +58,35 @@ class MediaGenerationProviderSettingTest {
         assertEquals("https://dashscope.aliyuncs.com/api/v1", copy.baseUrl)
         assertEquals("ws-1", (copy as MediaGenerationProviderSetting.Aliyun).workspaceId)
         assertEquals(setting.models, copy.models)
+    }
+
+    @Test
+    fun linkedFieldsRoundTripAndLegacyJsonDefaults() {
+        val providerId = Uuid.parse("11111111-1111-1111-1111-111111111111")
+        val modelId = Uuid.parse("22222222-2222-2222-2222-222222222222")
+        val setting: MediaGenerationProviderSetting = MediaGenerationProviderSetting.OpenAI(
+            name = "Linked OpenAI",
+            linkedProviderId = providerId,
+            useCustomBaseUrl = true,
+            models = listOf(
+                MediaGenerationModel(
+                    modelId = "gpt-image-2.5",
+                    kind = MediaKind.IMAGE,
+                    linkedModelId = modelId,
+                ),
+            ),
+        )
+
+        val encoded = Json.encodeToString(MediaGenerationProviderSetting.serializer(), setting)
+        val decoded = Json.decodeFromString(MediaGenerationProviderSetting.serializer(), encoded)
+        assertEquals(setting, decoded)
+        assertEquals(providerId, decoded.linkedProviderId)
+        assertTrue(decoded.useCustomBaseUrl)
+        assertEquals(modelId, decoded.models.single().linkedModelId)
+
+        val legacyJson = """{"type":"openai","id":"33333333-3333-3333-3333-333333333333","name":"Legacy"}"""
+        val legacyDecoded = Json.decodeFromString(MediaGenerationProviderSetting.serializer(), legacyJson)
+        assertNull(legacyDecoded.linkedProviderId)
+        assertFalse(legacyDecoded.useCustomBaseUrl)
     }
 }

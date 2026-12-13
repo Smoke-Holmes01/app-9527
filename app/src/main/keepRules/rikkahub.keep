@@ -14,6 +14,11 @@
 -dontwarn java.lang.management.ManagementFactory
 -dontwarn java.lang.management.RuntimeMXBean
 
+# kotlin-reflect is excluded from RuntimeClasspath; ktor-server-core only references it in unused auto-reload / config-loading paths.
+-dontwarn kotlin.reflect.full.KCallables
+-dontwarn kotlin.reflect.full.KClasses
+-dontwarn kotlin.reflect.jvm.ReflectJvmMapping
+
 # SnakeYAML's JavaBean introspection references java.beans, which is unavailable on Android.
 -dontwarn java.beans.BeanInfo
 -dontwarn java.beans.FeatureDescriptor

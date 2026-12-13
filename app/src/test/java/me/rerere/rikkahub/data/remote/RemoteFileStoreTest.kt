@@ -41,7 +41,7 @@ class RemoteFileStoreTest {
     )
 
     // "hello" 的 SHA-256
-    private val helloKey = "rikkahub_uploads/2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824.png"
+    private val helloKey = "9527_uploads/2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824.png"
 
     private fun file(name: String, content: String = "hello"): File =
         folder.newFile(name).apply { writeText(content) }
@@ -158,25 +158,25 @@ class RemoteFileStoreTest {
     @Test
     fun `sweep deletes only objects past the retention across all pages`() = runBlocking {
         storage.pageSize = 2
-        val expired = (1..3).map { "rikkahub_uploads/old$it.png" }
-        val fresh = (1..2).map { "rikkahub_uploads/new$it.png" }
+        val expired = (1..3).map { "9527_uploads/old$it.png" }
+        val fresh = (1..2).map { "9527_uploads/new$it.png" }
         expired.forEach { storage.objects[it] = now - 8.days.toJavaDuration() }
         fresh.forEach { storage.objects[it] = now - 6.days.toJavaDuration() }
-        storage.objects["rikkahub_backups/backup_1.zip"] = now - 30.days.toJavaDuration()
+        storage.objects["9527_backups/backup_1.zip"] = now - 30.days.toJavaDuration()
 
         store.sweep()
 
         assertEquals(expired.toSet(), storage.deleted.toSet())
-        assertEquals((fresh + "rikkahub_backups/backup_1.zip").toSet(), storage.objects.keys)
+        assertEquals((fresh + "9527_backups/backup_1.zip").toSet(), storage.objects.keys)
     }
 
     @Test
     fun `upload sweeps at most once a day`() = runBlocking {
         val file = file("a.png")
-        storage.objects["rikkahub_uploads/old.png"] = now - 8.days.toJavaDuration()
+        storage.objects["9527_uploads/old.png"] = now - 8.days.toJavaDuration()
 
         store.upload(file).getOrThrow()
-        assertEquals(listOf("rikkahub_uploads/old.png"), storage.deleted)
+        assertEquals(listOf("9527_uploads/old.png"), storage.deleted)
         assertEquals(1, storage.lists)
 
         advance(23.hours)
@@ -214,7 +214,15 @@ class RemoteFileStoreTest {
                 .filter { it.key.startsWith(prefix) && (continuationToken == null || it.key > continuationToken) }
             val page = remaining.take(pageSize)
             return S3ListResult(
-                objects = page.map { S3Object(it.key, size = 0, etag = null, lastModified = it.value, storageClass = null) },
+                objects = page.map {
+                    S3Object(
+                        it.key,
+                        size = 0,
+                        etag = null,
+                        lastModified = it.value,
+                        storageClass = null
+                    )
+                },
                 commonPrefixes = emptyList(),
                 isTruncated = remaining.size > page.size,
                 nextContinuationToken = page.lastOrNull()?.key,

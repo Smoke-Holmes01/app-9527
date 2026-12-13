@@ -2,9 +2,7 @@ package me.rerere.rikkahub.data.datastore
 
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderSetting
-import me.rerere.asr.ASRProviderSetting
 import me.rerere.rikkahub.data.model.Assistant
-import me.rerere.tts.provider.TTSProviderSetting
 import kotlin.uuid.Uuid
 
 /** 所有提供商都还没有添加模型，视为尚未完成配置。 */
@@ -54,24 +52,6 @@ fun Settings.getCurrentAssistant(): Assistant {
 /** 按 ID 查找助手，不存在时返回 null，不做回退。 */
 fun Settings.getAssistantById(id: Uuid): Assistant? {
     return this.assistants.find { it.id == id }
-}
-
-/** 该助手绑定的快捷消息，顺序跟随全局快捷消息列表。 */
-fun Settings.getQuickMessagesOfAssistant(assistant: Assistant) =
-    quickMessages.filter { it.id in assistant.quickMessageIds }
-
-/** 当前选中的 TTS 提供商，选中的 ID 已不存在时回退到第一个。 */
-fun Settings.getSelectedTTSProvider(): TTSProviderSetting? {
-    return selectedTTSProviderId?.let { id ->
-        ttsProviders.find { it.id == id }
-    } ?: ttsProviders.firstOrNull()
-}
-
-/** 当前选中的 ASR 提供商，未选择或选中的 ID 已不存在时回退到第一个。 */
-fun Settings.getSelectedASRProvider(): ASRProviderSetting? {
-    return selectedASRProviderId?.let { id ->
-        asrProviders.find { it.id == id }
-    } ?: asrProviders.firstOrNull()
 }
 
 /**

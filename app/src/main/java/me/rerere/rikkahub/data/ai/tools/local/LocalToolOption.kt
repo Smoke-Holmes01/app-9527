@@ -17,6 +17,7 @@ sealed class LocalToolOption {
     @SerialName("clipboard")
     data object Clipboard : LocalToolOption()
 
+    @Deprecated("TTS feature removed")
     @Serializable
     @SerialName("tts")
     data object Tts : LocalToolOption()

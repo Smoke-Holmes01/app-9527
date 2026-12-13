@@ -44,8 +44,8 @@ import me.rerere.mediagen.provider.capabilities
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.resolvedMediaGenerationProviders
 import me.rerere.rikkahub.data.files.MediaCreationFiles
-import me.rerere.rikkahub.data.remote.RemoteFileStore
 import me.rerere.rikkahub.data.model.MediaCreationAsset
 import me.rerere.rikkahub.data.model.MediaCreationAssetType
 import me.rerere.rikkahub.data.model.MediaCreationDraft
@@ -58,6 +58,7 @@ import me.rerere.rikkahub.data.model.MediaCreationStatus
 import me.rerere.rikkahub.data.model.canSubmit
 import me.rerere.rikkahub.data.model.supportedBy
 import me.rerere.rikkahub.data.model.withRequired
+import me.rerere.rikkahub.data.remote.RemoteFileStore
 import me.rerere.rikkahub.data.repository.MediaCreationRepository
 import me.rerere.rikkahub.service.MediaCreationService
 import me.rerere.rikkahub.service.MediaCreationSubmission
@@ -132,7 +133,7 @@ class MediaCreationVM(
 
     val selection: StateFlow<MediaCreationModelSelection?> =
         combine(settingsStore.settingsFlow, draft) { settings, draft ->
-            settings.mediaGenerationProviders.findSelection(draft.modelId)
+            settings.resolvedMediaGenerationProviders().findSelection(draft.modelId)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val uploadConfigured: StateFlow<Boolean> = settingsStore.settingsFlow
@@ -196,7 +197,7 @@ class MediaCreationVM(
 
     private suspend fun load() {
         val session = repository.getSession(sessionId) ?: return
-        val providers = settingsStore.awaitLoaded().mediaGenerationProviders
+        val providers = settingsStore.awaitLoaded().resolvedMediaGenerationProviders()
         val assets = withContext(Dispatchers.IO) {
             val assets = session.draft.assets.filter { repository.resolve(it.path).isFile }
             // 草稿目录里不再被引用的文件是之前移除的素材
@@ -396,12 +397,12 @@ class MediaCreationVM(
     }
 
     private fun currentSelection(draft: MediaCreationDraft? = draftState.value): MediaCreationModelSelection? =
-        settingsStore.settingsFlow.value.mediaGenerationProviders.findSelection(draft?.modelId)
+        settingsStore.settingsFlow.value.resolvedMediaGenerationProviders().findSelection(draft?.modelId)
 
     // 当前模型不满足要求时换一个满足的；这里的要求（首尾帧、视频素材）都只有视频模型能满足
     private suspend fun ensureModel(requirement: (MediaGenerationCapabilities) -> Boolean): Boolean {
         if (currentSelection()?.capabilities?.let(requirement) == true) return true
-        val candidates = settingsStore.settingsFlow.value.mediaGenerationProviders.flatMap { provider ->
+        val candidates = settingsStore.settingsFlow.value.resolvedMediaGenerationProviders().flatMap { provider ->
             provider.models.mapNotNull { model ->
                 provider.capabilities(model.kind)?.takeIf(requirement)
                     ?.let { MediaCreationModelSelection(provider, model, it) }
@@ -461,7 +462,10 @@ class MediaCreationVM(
 
     /** 用同样的输入和参数再生成一次，作为同一项的新版本。 */
     fun rerun(record: MediaCreationRecord) {
-        val provider = settingsStore.settingsFlow.value.mediaGenerationProviders.find { it.id == record.providerId }
+        val provider = settingsStore.settingsFlow.value.resolvedMediaGenerationProviders().find {
+            it.id ==
+                record.providerId
+        }
         val capabilities = provider?.capabilities(record.kind)
         if (provider == null || capabilities == null) {
             _events.trySend(
@@ -516,7 +520,7 @@ class MediaCreationVM(
     /** 把一条记录的提示词、素材和参数填回输入区，之后生成的结果成为它所在那一项的新版本。 */
     fun editFrom(record: MediaCreationRecord) {
         updateDraft { draft ->
-            val providers = settingsStore.settingsFlow.value.mediaGenerationProviders
+            val providers = settingsStore.settingsFlow.value.resolvedMediaGenerationProviders()
             val model = providers.find { it.id == record.providerId }
                 ?.models?.find { it.modelId == record.modelId && it.kind == record.kind }
             // 模型还在就切回去；已经被删掉的话保留当前模型和参数，只带回提示词和素材
@@ -604,7 +608,11 @@ class MediaCreationVM(
         viewModelScope.launch {
             val records = service.deleteNodes(sessionId, nodeIds)
             // 草稿可能正引用着这些记录的文件，也可能正在修改其中某一项
-            val recordDirs = records.map { repository.relativePath(repository.recordDir(sessionId, it)) + File.separator }
+            val recordDirs = records.map {
+                repository.relativePath(
+                    repository.recordDir(sessionId, it)
+                ) + File.separator
+            }
             updateDraft { draft ->
                 draft.copy(
                     assets = draft.assets.filterNot { asset -> recordDirs.any { asset.path.startsWith(it) } },

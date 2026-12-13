@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,11 +29,16 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +53,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastForEachIndexed
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ui.toast.ToastType
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Add01
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Connect
 import me.rerere.hugeicons.stroke.Database02
 import me.rerere.hugeicons.stroke.Delete01
@@ -59,7 +68,11 @@ import me.rerere.mediagen.model.MediaKind
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.MEDIA_PROVIDER_TYPES
 import me.rerere.rikkahub.data.datastore.Settings
+import me.rerere.rikkahub.data.datastore.createDefaultMediaProvider
+import me.rerere.rikkahub.data.datastore.findLinkedChatProvider
+import me.rerere.rikkahub.data.datastore.resolveMediaProvider
 import me.rerere.rikkahub.data.remote.RemoteFileStore
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -72,12 +85,14 @@ import me.rerere.rikkahub.ui.components.ui.PagerTab
 import me.rerere.rikkahub.ui.components.ui.PagerTabs
 import me.rerere.rikkahub.ui.components.ui.Tag
 import me.rerere.rikkahub.ui.components.ui.TagType
+import me.rerere.rikkahub.ui.components.ui.cardGroupItemShape
 import me.rerere.rikkahub.ui.components.ui.longPressReorder
 import me.rerere.rikkahub.ui.components.ui.s3ConnectionItems
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
-import me.rerere.rikkahub.ui.pages.setting.components.ProviderTypeSheet
+import me.rerere.rikkahub.ui.pages.setting.components.LinkMediaProviderSheet
 import me.rerere.rikkahub.ui.pages.setting.components.label
+import me.rerere.rikkahub.ui.pages.setting.components.mediaProviderTypeName
 import me.rerere.rikkahub.ui.pages.setting.components.typeName
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
@@ -101,6 +116,7 @@ private enum class MediaTab(
 fun SettingMediaPage(vm: SettingVM = koinViewModel()) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
+    val toaster = LocalToaster.current
     val pagerState = rememberPagerState { MediaTab.entries.size }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -115,15 +131,35 @@ fun SettingMediaPage(vm: SettingVM = koinViewModel()) {
                 },
                 actions = {
                     if (MediaTab.entries[pagerState.targetPage] == MediaTab.PROVIDERS) {
-                        AddMediaProviderButton { provider ->
-                            // 先加进列表，具体配置到详情页里填
-                            vm.updateSettings { latest ->
-                                latest.copy(
-                                    mediaGenerationProviders = listOf(provider) + latest.mediaGenerationProviders
-                                )
-                            }
-                            navController.navigate(Screen.SettingMediaProviderDetail(providerId = provider.id.toString()))
-                        }
+                        AddMediaProviderButton(
+                            settings = settings,
+                            onAdd = { provider ->
+                                // 先加进列表，具体配置到详情页里填
+                                vm.updateSettings { latest ->
+                                    latest.copy(
+                                        mediaGenerationProviders = listOf(provider) + latest.mediaGenerationProviders
+                                    )
+                                }
+                                navController.navigate(Screen.SettingMediaProviderDetail(providerId = provider.id.toString()))
+                            },
+                            onAddLinked = { provider ->
+                                vm.updateSettings { latest ->
+                                    latest.copy(
+                                        mediaGenerationProviders = listOf(provider) + latest.mediaGenerationProviders
+                                    )
+                                }
+                                toaster.show("已创建关联媒体供应商", type = ToastType.Success)
+                                val needsExtraConfig = provider.models.isEmpty() ||
+                                    (provider is MediaGenerationProviderSetting.Aliyun &&
+                                        provider.workspaceId.isBlank() &&
+                                        provider.baseUrl.contains(MediaGenerationProviderSetting.Aliyun.WORKSPACE_PLACEHOLDER))
+                                if (needsExtraConfig) {
+                                    navController.navigate(
+                                        Screen.SettingMediaProviderDetail(providerId = provider.id.toString())
+                                    )
+                                }
+                            },
+                        )
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -204,11 +240,18 @@ private fun MediaProviderList(
                     state = reorderableState,
                     key = provider.id
                 ) { isDragging ->
+                    val resolvedProvider = remember(provider, settings.providers) {
+                        resolveMediaProvider(provider, settings.providers)
+                    }
+                    val linkedSourceName = remember(provider.linkedProviderId, settings.providers) {
+                        settings.findLinkedChatProvider(provider)?.name
+                    }
                     MediaProviderItem(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(longPressReorder(isDragging)),
-                        provider = provider,
+                        provider = resolvedProvider,
+                        linkedSourceName = linkedSourceName,
                         onEdit = { onEdit(provider) },
                         onDelete = { deleteTarget = provider }
                     )
@@ -241,6 +284,7 @@ private fun MediaProviderList(
 @Composable
 private fun MediaProviderItem(
     provider: MediaGenerationProviderSetting,
+    linkedSourceName: String?,
     modifier: Modifier = Modifier,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -282,11 +326,16 @@ private fun MediaProviderItem(
                 val modelCounts = MediaKind.entries
                     .map { kind -> kind to provider.models.count { it.kind == kind } }
                     .filter { it.second > 0 }
-                if (modelCounts.isNotEmpty()) {
+                if (linkedSourceName != null || modelCounts.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (linkedSourceName != null) {
+                            Tag(type = TagType.SUCCESS) {
+                                Text("关联自 $linkedSourceName")
+                            }
+                        }
                         modelCounts.forEach { (kind, count) ->
                             Tag(type = TagType.INFO) {
                                 Text("${kind.label} $count")
@@ -310,20 +359,15 @@ private fun MediaProviderItem(
     }
 }
 
-// 新建时先选类型，再进详情页
+// 新建时支持直接从已有聊天提供商动态关联，或手动选类型后进详情页
 @Composable
-private fun AddMediaProviderButton(onAdd: (MediaGenerationProviderSetting) -> Unit) {
+private fun AddMediaProviderButton(
+    settings: Settings,
+    onAdd: (MediaGenerationProviderSetting) -> Unit,
+    onAddLinked: (MediaGenerationProviderSetting) -> Unit,
+) {
     var showTypeSheet by remember { mutableStateOf(false) }
-    val factories = remember {
-        listOf<() -> MediaGenerationProviderSetting>(
-            { MediaGenerationProviderSetting.OpenAI() },
-            { MediaGenerationProviderSetting.Aliyun() },
-            { MediaGenerationProviderSetting.Volcengine() },
-            { MediaGenerationProviderSetting.MiniMax() },
-            { MediaGenerationProviderSetting.OpenRouter() },
-            { MediaGenerationProviderSetting.ApiMart() },
-        )
-    }
+    var showLinkSheet by remember { mutableStateOf(false) }
 
     IconButton(
         onClick = { showTypeSheet = true }
@@ -332,15 +376,122 @@ private fun AddMediaProviderButton(onAdd: (MediaGenerationProviderSetting) -> Un
     }
 
     if (showTypeSheet) {
-        ProviderTypeSheet(
-            title = stringResource(R.string.setting_media_page_add_provider),
-            types = factories,
-            typeName = { create -> remember(create) { create() }.typeName },
-            onSelect = { create ->
-                showTypeSheet = false
-                onAdd(create())
+        ModalBottomSheet(
+            onDismissRequest = { showTypeSheet = false },
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.setting_media_page_add_provider),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+
+                Surface(
+                    onClick = {
+                        showTypeSheet = false
+                        showLinkSheet = true
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CardGroupIcon(
+                            icon = HugeIcons.Connect,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "从已有提供商关联",
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = "复用「提供商」的 API Key、地址和模型，修改后自动同步",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        Icon(
+                            HugeIcons.ArrowRight01,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "或新建独立媒体供应商",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    MEDIA_PROVIDER_TYPES.fastForEachIndexed { index, type ->
+                        val name = mediaProviderTypeName(type)
+                        Surface(
+                            onClick = {
+                                showTypeSheet = false
+                                onAdd(createDefaultMediaProvider(type))
+                            },
+                            shape = cardGroupItemShape(index, MEDIA_PROVIDER_TYPES.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AutoAIIcon(
+                                    name = name,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(HugeIcons.ArrowRight01, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLinkSheet) {
+        LinkMediaProviderSheet(
+            settings = settings,
+            onConfirm = { linked ->
+                showLinkSheet = false
+                onAddLinked(linked)
             },
-            onDismiss = { showTypeSheet = false },
+            onDismiss = { showLinkSheet = false },
         )
     }
 }

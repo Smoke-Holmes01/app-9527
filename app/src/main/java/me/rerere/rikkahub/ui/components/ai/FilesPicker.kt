@@ -66,11 +66,9 @@ import me.rerere.hugeicons.stroke.Package01
 import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Settings02
 import me.rerere.hugeicons.stroke.Video01
-import me.rerere.hugeicons.stroke.Voice
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.mcp.McpManager
-import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import me.rerere.rikkahub.data.model.Assistant
@@ -122,7 +120,6 @@ internal fun FilesPicker(
     onPickAudio: () -> Unit,
     onPickFile: () -> Unit,
     onSketch: () -> Unit,
-    onStartVoiceMode: (() -> Unit)? = null,
 ) {
     val settings = LocalSettings.current
     val provider = chatModel?.findProvider(providers = settings.providers)
@@ -165,7 +162,6 @@ internal fun FilesPicker(
 
             FilesPickerPage.EXTENSIONS -> ExtensionPickerPage(
                 assistant = assistant,
-                settings = settings,
                 onUpdateAssistant = onUpdateAssistant,
                 onBack = { page = FilesPickerPage.MAIN },
                 onDismissAll = onDismiss,
@@ -209,9 +205,6 @@ internal fun FilesPicker(
                             add(AttachmentAction(HugeIcons.MusicNote03, R.string.audio, onPickAudio))
                         }
                         add(AttachmentAction(HugeIcons.Files02, R.string.upload_file, onPickFile))
-                        onStartVoiceMode?.let { start ->
-                            add(AttachmentAction(HugeIcons.Voice, R.string.chat_page_voice_title, start))
-                        }
                     }
                 )
 
@@ -288,12 +281,8 @@ internal fun FilesPicker(
                         )
                     }
 
-                    // Extensions (Quick Messages + Prompt Injections + Skills)
-                    val activeCount =
-                        assistant.quickMessageIds.size +
-                            assistant.modeInjectionIds.size +
-                            assistant.lorebookIds.size +
-                            assistant.enabledSkills.size
+                    // Extensions (Skills)
+                    val activeCount = assistant.enabledSkills.size
                     SegmentedListItem(
                         onClick = { page = FilesPickerPage.EXTENSIONS },
                         shapes = ListItemDefaults.segmentedShapes(index = itemIndex++, count = itemCount),
@@ -465,7 +454,6 @@ private fun WorkspacePickerListItem(
 @Composable
 private fun ExtensionPickerPage(
     assistant: Assistant,
-    settings: Settings,
     onUpdateAssistant: (Assistant) -> Unit,
     onBack: () -> Unit,
     onDismissAll: () -> Unit,
@@ -488,21 +476,13 @@ private fun ExtensionPickerPage(
         )
         ExtensionSelector(
             assistant = assistant,
-            settings = settings,
             onUpdate = onUpdateAssistant,
             modifier = Modifier.weight(1f),
-            onNavigateToQuickMessages = {
-                onDismissAll()
-                navController.navigate(Screen.QuickMessages)
-            },
-            onNavigateToPrompts = {
-                onDismissAll()
-                navController.navigate(Screen.Prompts)
-            },
             onNavigateToSkills = {
                 onDismissAll()
                 navController.navigate(Screen.Skills)
-            })
+            },
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
     }

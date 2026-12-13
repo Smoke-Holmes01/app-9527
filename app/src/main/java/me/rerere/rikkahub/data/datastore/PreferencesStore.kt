@@ -116,13 +116,11 @@ class SettingsStore internal constructor(
         val MEMORY_MODEL = stringPreferencesKey("memory_model")
         val MEMORY_MODEL_REASONING_LEVEL = stringPreferencesKey("memory_model_reasoning_level")
         val TRANSLATE_MODEL = stringPreferencesKey("translate_model")
+        val TRANSLATE_THINKING_BUDGET = intPreferencesKey("translate_thinking_budget")
         val ENABLE_SUGGESTION = booleanPreferencesKey("enable_suggestion")
-        val IMAGE_GENERATION_MODEL = stringPreferencesKey("image_generation_model")
         val ENABLE_AUTO_TITLE = booleanPreferencesKey("enable_auto_title")
         val TITLE_PROMPT = stringPreferencesKey("title_prompt")
         val TRANSLATION_PROMPT = stringPreferencesKey("translation_prompt")
-        val TRANSLATE_THINKING_BUDGET = intPreferencesKey("translate_thinking_budget")
-        val TRANSLATE_TARGET_LANGUAGE = stringPreferencesKey("translate_target_language")
         val SUGGESTION_PROMPT = stringPreferencesKey("suggestion_prompt")
         val OCR_MODEL = stringPreferencesKey("ocr_model")
         val OCR_PROMPT = stringPreferencesKey("ocr_prompt")
@@ -147,45 +145,14 @@ class SettingsStore internal constructor(
         // MCP
         val MCP_SERVERS = stringPreferencesKey("mcp_servers")
 
-        // WebDAV
-        val WEBDAV_CONFIG = stringPreferencesKey("webdav_config")
-
         // S3
-        val S3_CONFIG = stringPreferencesKey("s3_config")
         val UPLOAD_S3_CONFIG = stringPreferencesKey("upload_s3_config")
 
         // 媒体生成
         val MEDIA_GENERATION_PROVIDERS = stringPreferencesKey("media_generation_providers")
 
-        // TTS
-        val TTS_PROVIDERS = stringPreferencesKey("tts_providers")
-        val SELECTED_TTS_PROVIDER = stringPreferencesKey("selected_tts_provider")
-        val DEFAULT_TTS_PLAYBACK_SPEED = floatPreferencesKey("default_tts_playback_speed")
-
-        // ASR
-        val ASR_PROVIDERS = stringPreferencesKey("asr_providers")
-        val SELECTED_ASR_PROVIDER = stringPreferencesKey("selected_asr_provider")
-
-        // Web Server
-        val WEB_SERVER_ENABLED = booleanPreferencesKey("web_server_enabled")
-        val WEB_SERVER_PORT = intPreferencesKey("web_server_port")
-        val WEB_SERVER_JWT_ENABLED = booleanPreferencesKey("web_server_jwt_enabled")
-        val WEB_SERVER_ACCESS_PASSWORD = stringPreferencesKey("web_server_access_password")
-        val WEB_SERVER_LOCALHOST_ONLY = booleanPreferencesKey("web_server_localhost_only")
-
-        // 提示词注入
-        val MODE_INJECTIONS = stringPreferencesKey("mode_injections")
-        val LOREBOOKS = stringPreferencesKey("lorebooks")
-        val QUICK_MESSAGES = stringPreferencesKey("quick_messages")
-
-        // 备份提醒
-        val BACKUP_REMINDER_CONFIG = stringPreferencesKey("backup_reminder_config")
-
         // 统计
         val LAUNCH_COUNT = intPreferencesKey("launch_count")
-
-        // 赞助提醒
-        val SPONSOR_ALERT_DISMISSED_AT = intPreferencesKey("sponsor_alert_dismissed_at")
 
         // Uses the same DataStore singleton without starting settings flows or requiring Koin.
         internal suspend fun restoreBeforeInitialization(context: Context, settings: Settings, launchCount: Int) {
@@ -349,20 +316,5 @@ class SettingsStore internal constructor(
 
     suspend fun updateAssistantMcpServers(assistantId: Uuid, mcpServers: Set<Uuid>) {
         updateAssistant(assistantId) { it.copy(mcpServers = mcpServers) }
-    }
-
-    suspend fun updateAssistantInjections(
-        assistantId: Uuid,
-        modeInjectionIds: Set<Uuid>,
-        lorebookIds: Set<Uuid>,
-        quickMessageIds: Set<Uuid> = emptySet(),
-    ) {
-        updateAssistant(assistantId) {
-            it.copy(
-                modeInjectionIds = modeInjectionIds,
-                lorebookIds = lorebookIds,
-                quickMessageIds = quickMessageIds,
-            )
-        }
     }
 }

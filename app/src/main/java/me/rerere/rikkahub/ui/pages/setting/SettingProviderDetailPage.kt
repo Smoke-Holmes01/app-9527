@@ -140,6 +140,7 @@ import me.rerere.rikkahub.ui.pages.assistant.detail.CustomBodies
 import me.rerere.rikkahub.ui.pages.assistant.detail.CustomHeaders
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConfigure
 import me.rerere.rikkahub.ui.pages.setting.components.ProviderConnectionTestDialog
+import me.rerere.rikkahub.ui.pages.setting.components.typeName
 import me.rerere.rikkahub.ui.pages.setting.components.SettingProviderQuotaQuery
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.ui.theme.extendColors
@@ -198,9 +199,16 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
             )
         }
     }
+    val linkedMedia = remember(provider.id, settings.mediaGenerationProviders) {
+        settings.mediaGenerationProviders.filter { it.linkedProviderId == provider.id }
+    }
+    val linkedMediaNames = linkedMedia.map { it.name.ifEmpty { it.typeName } }
     val onDelete = {
         vm.updateSettings { latest ->
-            latest.copy(providers = latest.providers.filter { it.id != provider.id })
+            latest.copy(
+                providers = latest.providers.filter { it.id != provider.id },
+                mediaGenerationProviders = latest.mediaGenerationProviders.filter { it.linkedProviderId != provider.id },
+            )
         }
         navController.popBackStack()
     }
@@ -262,6 +270,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
                     ProviderDetailTab.CONFIG -> {
                         SettingProviderConfigPage(
                             provider = provider,
+                            linkedMediaNames = linkedMediaNames,
                             onEdit = {
                                 onEdit(it)
                                 toaster.show(
@@ -297,6 +306,7 @@ fun SettingProviderDetailPage(id: Uuid, vm: SettingVM = koinViewModel()) {
 @Composable
 private fun SettingProviderConfigPage(
     provider: ProviderSetting,
+    linkedMediaNames: List<String>,
     onEdit: (ProviderSetting) -> Unit,
     onDelete: () -> Unit
 ) {
@@ -422,7 +432,16 @@ private fun SettingProviderConfigPage(
                 Text(stringResource(R.string.confirm_delete))
             },
             text = {
-                Text(stringResource(R.string.setting_provider_page_delete_dialog_text))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.setting_provider_page_delete_dialog_text))
+                    if (linkedMediaNames.isNotEmpty()) {
+                        Text(
+                            text = "以下关联的媒体供应商也将一并删除：${linkedMediaNames.joinToString("、")}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteDialog = false }) {
@@ -1118,7 +1137,7 @@ private fun ModelTypeSelector(
         style = MaterialTheme.typography.titleSmall
     )
     ConnectedChoiceButtons(
-        options = ModelType.entries,
+        options = ModelType.entries.filter { it != ModelType.IMAGE || selectedType == ModelType.IMAGE },
         selected = selectedType,
         onSelect = onTypeSelected,
     ) { type, selected ->

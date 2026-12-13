@@ -42,9 +42,7 @@ fun Request.Builder.configureReferHeaders(url: String): Request.Builder {
         }
 
         "openrouter.ai" -> {
-            this
-                .addHeader("X-Title", "RikkaHub")
-                .addHeader("HTTP-Referer", "https://rikka-ai.com")
+            this.addHeader("X-Title", "9527")
         }
 
         else -> this

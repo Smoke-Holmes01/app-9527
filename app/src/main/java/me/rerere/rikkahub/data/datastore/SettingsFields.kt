@@ -106,12 +106,10 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         },
         uuid(TRANSLATE_MODEL, Settings::translateModeId) { copy(translateModeId = it) },
         plain(ENABLE_SUGGESTION, Settings::enableSuggestion) { copy(enableSuggestion = it) },
-        uuid(IMAGE_GENERATION_MODEL, Settings::imageGenerationModelId) { copy(imageGenerationModelId = it) },
         plain(ENABLE_AUTO_TITLE, Settings::enableAutoTitle) { copy(enableAutoTitle = it) },
         plain(TITLE_PROMPT, Settings::titlePrompt) { copy(titlePrompt = it) },
         plain(TRANSLATION_PROMPT, Settings::translatePrompt) { copy(translatePrompt = it) },
         plain(TRANSLATE_THINKING_BUDGET, Settings::translateThinkingBudget) { copy(translateThinkingBudget = it) },
-        plain(TRANSLATE_TARGET_LANGUAGE, Settings::translateTargetLanguage) { copy(translateTargetLanguage = it) },
         plain(SUGGESTION_PROMPT, Settings::suggestionPrompt) { copy(suggestionPrompt = it) },
         uuid(OCR_MODEL, Settings::ocrModelId) { copy(ocrModelId = it) },
         plain(OCR_PROMPT, Settings::ocrPrompt) { copy(ocrPrompt = it) },
@@ -136,49 +134,11 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         // MCP
         json(MCP_SERVERS, Settings::mcpServers) { copy(mcpServers = it) },
 
-        // WebDAV
-        json(WEBDAV_CONFIG, Settings::webDavConfig) { copy(webDavConfig = it) },
-
-        // S3
-        json(S3_CONFIG, Settings::s3Config) { copy(s3Config = it) },
+        // S3 (媒体创作临时素材上传)
         json(UPLOAD_S3_CONFIG, Settings::uploadS3Config) { copy(uploadS3Config = it) },
 
         // 媒体生成
         json(MEDIA_GENERATION_PROVIDERS, Settings::mediaGenerationProviders) { copy(mediaGenerationProviders = it) },
-
-        // TTS
-        json(TTS_PROVIDERS, Settings::ttsProviders) { copy(ttsProviders = it) },
-        uuid(SELECTED_TTS_PROVIDER, Settings::selectedTTSProviderId) { copy(selectedTTSProviderId = it) },
-        plain(DEFAULT_TTS_PLAYBACK_SPEED, Settings::defaultTTSPlaybackSpeed) { copy(defaultTTSPlaybackSpeed = it) },
-
-        // ASR
-        json(ASR_PROVIDERS, Settings::asrProviders) { copy(asrProviders = it) },
-        SettingsField(
-            SELECTED_ASR_PROVIDER,
-            Settings::selectedASRProviderId,
-            { copy(selectedASRProviderId = it) },
-            // 没选时不存这个 key
-            encode = { it?.toString() },
-            decode = { Uuid.parse(it) },
-        ),
-
-        // Web Server
-        plain(WEB_SERVER_ENABLED, Settings::webServerEnabled) { copy(webServerEnabled = it) },
-        plain(WEB_SERVER_PORT, Settings::webServerPort) { copy(webServerPort = it) },
-        plain(WEB_SERVER_JWT_ENABLED, Settings::webServerJwtEnabled) { copy(webServerJwtEnabled = it) },
-        plain(WEB_SERVER_ACCESS_PASSWORD, Settings::webServerAccessPassword) { copy(webServerAccessPassword = it) },
-        plain(WEB_SERVER_LOCALHOST_ONLY, Settings::webServerLocalhostOnly) { copy(webServerLocalhostOnly = it) },
-
-        // 提示词注入
-        json(MODE_INJECTIONS, Settings::modeInjections) { copy(modeInjections = it) },
-        json(LOREBOOKS, Settings::lorebooks) { copy(lorebooks = it) },
-        json(QUICK_MESSAGES, Settings::quickMessages) { copy(quickMessages = it) },
-
-        // 备份提醒
-        json(BACKUP_REMINDER_CONFIG, Settings::backupReminderConfig) { copy(backupReminderConfig = it) },
-
-        // 赞助提醒
-        plain(SPONSOR_ALERT_DISMISSED_AT, Settings::sponsorAlertDismissedAt) { copy(sponsorAlertDismissedAt = it) },
     )
 }
 

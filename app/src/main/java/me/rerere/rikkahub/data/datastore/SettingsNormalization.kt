@@ -1,12 +1,33 @@
 package me.rerere.rikkahub.data.datastore
 
+import me.rerere.ai.provider.ProviderSetting
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
+import me.rerere.search.SearchServiceOptions
+
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
     withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
 
-// 补齐缺失的内置提供商/助手/TTS，内置提供商和推荐提供商的描述信息始终以代码里的为准
+// 清理旧版内置但未填写个人 Key 的中转提供商，并补齐精简后保留的内置提供商
 internal fun Settings.withBuiltInDefaults(): Settings {
-    var providers = this.providers.ifEmpty { DEFAULT_PROVIDERS }.toMutableList()
+    var providers = this.providers
+        .mapNotNull { provider ->
+            if (provider.id in LEGACY_REMOVED_BUILTIN_PROVIDER_IDS) {
+                val isUnconfiguredOrTrial = provider is ProviderSetting.ApiKey && (
+                    (provider.apiKey.isBlank() && provider.models.isEmpty()) ||
+                        (provider.id == SEAN_AI_PROVIDER_ID && provider.apiKey == SEAN_AI_TRIAL_API_KEY)
+                    )
+                if (isUnconfiguredOrTrial) {
+                    null
+                } else {
+                    provider.copyProvider(builtIn = false)
+                }
+            } else {
+                provider
+            }
+        }
+        .ifEmpty { DEFAULT_PROVIDERS }
+        .toMutableList()
     DEFAULT_PROVIDERS.forEach { defaultProvider ->
         if (providers.none { it.id == defaultProvider.id }) {
             providers.add(defaultProvider.copyProvider())
@@ -14,35 +35,21 @@ internal fun Settings.withBuiltInDefaults(): Settings {
     }
     providers = providers.map { provider ->
         val defaultProvider = DEFAULT_PROVIDERS.find { it.id == provider.id }
-        val recommendedProvider = RECOMMENDED_PROVIDERS.find { it.id == provider.id }
-        when {
-            defaultProvider != null -> provider.copyProvider(
+        if (defaultProvider != null) {
+            provider.copyProvider(
                 builtIn = defaultProvider.builtIn,
                 description = defaultProvider.description,
                 shortDescription = defaultProvider.shortDescription,
             )
-
-            // 描述不落盘，从推荐列表添加的提供商读盘后按 id 补回
-            recommendedProvider != null -> provider.copyProvider(
-                description = recommendedProvider.description,
-                shortDescription = recommendedProvider.shortDescription,
-            )
-
-            else -> provider
+        } else {
+            provider
         }
     }.toMutableList()
     // 内置助手可以删除，只在一个都不剩时补回，不按 id 逐个补齐
     val assistants = this.assistants.ifEmpty { DEFAULT_ASSISTANTS }
-    val ttsProviders = this.ttsProviders.ifEmpty { DEFAULT_TTS_PROVIDERS }.toMutableList()
-    DEFAULT_TTS_PROVIDERS.forEach { defaultTTSProvider ->
-        if (ttsProviders.none { provider -> provider.id == defaultTTSProvider.id }) {
-            ttsProviders.add(defaultTTSProvider.copyProvider())
-        }
-    }
     return copy(
         providers = providers,
         assistants = assistants,
-        ttsProviders = ttsProviders,
     )
 }
 
@@ -50,11 +57,10 @@ internal fun Settings.withBuiltInDefaults(): Settings {
 internal fun Settings.withoutInvalidReferences(): Settings {
     val settings = this
     val validMcpServerIds = settings.mcpServers.map { it.id }.toSet()
-    val validModeInjectionIds = settings.modeInjections.map { it.id }.toSet()
-    val validLorebookIds = settings.lorebooks.map { it.id }.toSet()
-    val validQuickMessageIds = settings.quickMessages.map { it.id }.toSet()
     val validModelIds by lazy { settings.providers.flatMap { it.models }.mapTo(HashSet()) { it.id } }
-    val asrProviders = settings.asrProviders.distinctBy { it.id }
+    val validApiKeyProviderById by lazy {
+        settings.providers.filterIsInstance<ProviderSetting.ApiKey>().associateBy { it.id }
+    }
     return settings.copy(
         // 选中的助手被删除后改选第一个，避免直接读 assistantId 的地方拿到失效的 ID
         assistantId = settings.assistantId
@@ -65,41 +71,44 @@ internal fun Settings.withoutInvalidReferences(): Settings {
             provider.copyProvider(models = provider.models.distinctBy { model -> model.id })
         },
         assistants = settings.assistants.distinctBy { it.id }.map { assistant ->
-            assistant.copy(
-                // 过滤掉不存在的 MCP 服务器 ID
-                mcpServers = assistant.mcpServers.filter { serverId ->
-                    serverId in validMcpServerIds
-                }.toSet(),
-                // 过滤掉不存在的模式注入 ID
-                modeInjectionIds = assistant.modeInjectionIds.filter { id ->
-                    id in validModeInjectionIds
-                }.toSet(),
-                // 过滤掉不存在的 Lorebook ID
-                lorebookIds = assistant.lorebookIds.filter { id ->
-                    id in validLorebookIds
-                }.toSet(),
-                // 过滤掉不存在的快捷消息 ID
-                quickMessageIds = assistant.quickMessageIds.filter { id ->
-                    id in validQuickMessageIds
-                }.toSet()
-            )
+            val filteredMcpServers = assistant.mcpServers.filter { serverId ->
+                serverId in validMcpServerIds
+            }.toSet()
+
+            @Suppress("DEPRECATION")
+            val filteredLocalTools = assistant.localTools.filterNot { it == LocalToolOption.Tts }
+            if (filteredMcpServers == assistant.mcpServers && filteredLocalTools == assistant.localTools) {
+                assistant
+            } else {
+                assistant.copy(
+                    mcpServers = filteredMcpServers,
+                    localTools = filteredLocalTools,
+                )
+            }
         },
-        ttsProviders = settings.ttsProviders.distinctBy { it.id },
-        asrProviders = asrProviders,
-        selectedASRProviderId = settings.selectedASRProviderId
-            ?.takeIf { id -> asrProviders.any { provider -> provider.id == id } }
-            ?: asrProviders.firstOrNull()?.id,
         favoriteModels = settings.favoriteModels.filter { it in validModelIds }.distinct(),
-        modeInjections = settings.modeInjections.distinctBy { it.id },
-        lorebooks = settings.lorebooks.distinctBy { it.id },
-        quickMessages = settings.quickMessages.distinctBy { it.id },
+        searchServices = settings.searchServices
+            .filterNot {
+                @Suppress("DEPRECATION")
+                it is SearchServiceOptions.RikkaHubOptions
+            }
+            .ifEmpty { listOf(SearchServiceOptions.DEFAULT) },
+        mediaGenerationProviders = settings.mediaGenerationProviders
+            .distinctBy { it.id }
+            .mapNotNull { media ->
+                val linkedId = media.linkedProviderId ?: return@mapNotNull media
+                val source = validApiKeyProviderById[linkedId] ?: return@mapNotNull null
+                val sourceModelIds = source.models.mapTo(HashSet()) { it.id }
+                media.copyProvider(
+                    models = media.models.filter { it.linkedModelId == null || it.linkedModelId in sourceModelIds }
+                )
+            },
     )
 }
 
 // 把取值收回合法范围，比如删掉搜索服务后选中的下标可能越界
 private fun Settings.withValuesInRange(): Settings = copy(
     searchServiceSelected = searchServiceSelected.coerceIn(0, (searchServices.size - 1).coerceAtLeast(0)),
-    defaultTTSPlaybackSpeed = defaultTTSPlaybackSpeed.coerceIn(0.5f, 2.0f),
     autoCompressThreshold = autoCompressThreshold.coerceIn(AUTO_COMPRESS_THRESHOLD_RANGE),
 )
 

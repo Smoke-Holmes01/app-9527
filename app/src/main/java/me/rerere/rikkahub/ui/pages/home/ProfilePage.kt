@@ -41,30 +41,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.graphics.shapes.RoundedPolygon
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ChartColumn
-import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.ImageToVideo
 import me.rerere.hugeicons.stroke.InLove
-import me.rerere.hugeicons.stroke.LanguageCircle
 import me.rerere.hugeicons.stroke.PencilEdit01
 import me.rerere.hugeicons.stroke.Settings03
 import me.rerere.hugeicons.stroke.TransactionHistory
-import me.rerere.rikkahub.BuildConfig
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.datastore.DisplaySetting
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.ui.components.nav.BackButton
-import me.rerere.rikkahub.ui.components.ui.BackupReminderCard
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
 import me.rerere.rikkahub.ui.components.ui.CardGroupScope
 import me.rerere.rikkahub.ui.components.ui.Greeting
 import me.rerere.rikkahub.ui.components.ui.UIAvatar
-import me.rerere.rikkahub.ui.components.ui.UpdateCard
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.hooks.EditStateContent
@@ -78,7 +72,6 @@ import org.koin.androidx.compose.koinViewModel
 fun ProfilePage(vm: ProfileVM = koinViewModel()) {
     val settings = LocalSettings.current
     val navController = LocalNavController.current
-    val updateState by vm.updateState.collectAsStateWithLifecycle()
     val onUpdateDisplaySetting = vm::updateDisplaySetting
     val nicknameEditState = useEditState<String> { nickname ->
         onUpdateDisplaySetting { it.copy(userNickname = nickname) }
@@ -110,13 +103,6 @@ fun ProfilePage(vm: ProfileVM = koinViewModel()) {
         // 提醒卡片大多数时候什么都不显示，和磁贴放在同一项里，空着时不会多出一段列表间距
         item(key = "tiles") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!BuildConfig.IS_PLAY_STORE) {
-                    UpdateCard(updateState)
-                }
-                BackupReminderCard(
-                    settings = settings,
-                    onClick = { navController.navigate(Screen.Backup) },
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuickTile(
                         icon = HugeIcons.TransactionHistory,
@@ -153,12 +139,6 @@ fun ProfilePage(vm: ProfileVM = koinViewModel()) {
             CardGroup(title = { Text(stringResource(R.string.profile_page_tools)) }) {
                 entry(HugeIcons.ImageToVideo, labelRes = R.string.media_creation_title) {
                     navController.navigate(Screen.MediaCreationSessions)
-                }
-                entry(HugeIcons.Image02, labelRes = R.string.chat_page_menu_image_generation) {
-                    navController.navigate(Screen.ImageGen)
-                }
-                entry(HugeIcons.LanguageCircle, labelRes = R.string.chat_page_menu_ai_translator) {
-                    navController.navigate(Screen.Translator)
                 }
             }
         }

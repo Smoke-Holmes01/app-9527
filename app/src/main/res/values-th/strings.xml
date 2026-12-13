@@ -7,7 +7,7 @@
   <string name="about_page_version">เวอร์ชัน</string>
   <string name="about_page_website">เว็บไซต์</string>
   <string name="add">เพิ่ม</string>
-  <string name="app_name">RikkaHub</string>
+  <string name="app_name">9527</string>
   <string name="asr_button_content_description">การรู้จำเสียงพูด</string>
   <string name="asr_button_stop">หยุด</string>
   <string name="assistant_page_image_url">URL รูปภาพ</string>
@@ -247,7 +247,6 @@
   <string name="chat_page_export_success">ส่งออกไปยัง %1$s แล้ว</string>
   <string name="chat_page_history">ประวัติแชท</string>
   <string name="chat_page_menu_ai_translator">ตัวแปลด้วย AI</string>
-  <string name="chat_page_menu_image_generation">การสร้างรูปภาพ</string>
   <string name="chat_page_message_count">%d ข้อความ</string>
   <string name="chat_page_move_to_assistant">ย้ายไปยังผู้ช่วย</string>
   <string name="chat_message_tool_call_result">ผลลัพธ์การเรียก</string>
@@ -370,10 +369,6 @@
   <string name="history_page_search_messages">ค้นหาข้อความ</string>
   <string name="history_page_title">ประวัติการแชท</string>
   <string name="history_page_undo">เลิกทำ</string>
-  <string name="imggen_page_save">บันทึก</string>
-  <string name="imggen_page_save_failed">บันทึกไม่สำเร็จ: %1$s</string>
-  <string name="imggen_page_settings_title">การตั้งค่าการสร้างภาพ</string>
-  <string name="imggen_page_title">การสร้างภาพ</string>
   <string name="language_english">🇺🇸 English</string>
   <string name="language_french">🇫🇷 Français</string>
   <string name="language_german">🇩🇪 Deutsch</string>
@@ -391,25 +386,6 @@
   <string name="no_text_content_to_copy">ไม่มีเนื้อหาข้อความให้คัดลอก</string>
   <string name="notification_channel_chat_completed">ตอบกลับเสร็จสิ้น</string>
   <string name="history_page_unpin">เลิกปักหมุด</string>
-  <string name="imggen_page_aspect_ratio">อัตราส่วนภาพ</string>
-  <string name="imggen_page_aspect_ratio_desc">เลือกอัตราส่วนภาพสำหรับรูปภาพที่สร้าง</string>
-  <string name="imggen_page_aspect_ratio_landscape">16:9 แนวนอน</string>
-  <string name="imggen_page_aspect_ratio_portrait">9:16 แนวตั้ง</string>
-  <string name="imggen_page_aspect_ratio_square">1:1 จัตุรัส</string>
-  <string name="imggen_page_cancel">ยกเลิก</string>
-  <string name="imggen_page_cancel_generation_message">คุณแน่ใจหรือไม่ว่าต้องการยกเลิกการสร้างรูปภาพ?</string>
-  <string name="imggen_page_cancel_generation_title">ยกเลิกการสร้าง</string>
-  <string name="imggen_page_confirm">ยืนยัน</string>
-  <string name="imggen_page_delete">ลบ</string>
-  <string name="imggen_page_gallery">แกลเลอรี</string>
-  <string name="imggen_page_generate_image">สร้างรูปภาพ</string>
-  <string name="imggen_page_generation_count">จำนวนการสร้าง</string>
-  <string name="imggen_page_generation_count_desc">จำนวนรูปภาพที่จะสร้างในแต่ละครั้ง</string>
-  <string name="imggen_page_image_saved_success">บันทึกรูปภาพไปยังแกลเลอรีแล้ว</string>
-  <string name="imggen_page_model_selection">เลือกโมเดล</string>
-  <string name="imggen_page_model_selection_desc">เลือกโมเดล AI สำหรับการสร้างรูปภาพ</string>
-  <string name="imggen_page_no_generated_images">ยังไม่มีรูปภาพที่สร้างขึ้น</string>
-  <string name="imggen_page_prompt_placeholder">อธิบายรูปภาพที่คุณต้องการสร้าง...</string>
   <string name="placeholder_model_name">ชื่อโมเดล</string>
   <string name="placeholder_nickname">ชื่อเล่นผู้ใช้</string>
   <string name="placeholder_system_version">เวอร์ชันระบบ</string>
@@ -567,7 +543,6 @@
   <string name="regenerate">สร้างใหม่</string>
   <string name="regenerate_confirm_message">คุณแน่ใจหรือไม่ว่าต้องการสร้างข้อความนี้ใหม่ ข้อความทั้งหมดที่อยู่ด้านล่างข้อความนี้จะถูกลบ</string>
   <string name="render_with_webview">แสดงผลด้วย WebView</string>
-  <string name="rikkahub_provider_description">บริการ AI ฟรีอย่างเป็นทางการ ใช้เงินสนับสนุนจากผู้ใช้เพื่อมอบโมเดลฟรีบางส่วนให้แก่ผู้ใช้ใหม่เป็นตัวเลือกสำรอง ไม่ต้องใช้ API key มีการจำกัดอัตราการใช้งานอย่างเข้มงวด หากคุณได้ซื้อบริการจากผู้ให้บริการเองแล้ว โปรดใช้ผู้ให้บริการของคุณเองให้มากที่สุด</string>
   <string name="safe_mode_assistants">ผู้ช่วย</string>
   <string name="search_detail_name">ชื่อ</string>
   <string name="search_detail_password">รหัสผ่าน</string>
@@ -638,7 +613,6 @@
   <string name="setting_display_page_custom_font_import">นำเข้าฟอนต์กำหนดเอง</string>
   <string name="setting_display_page_custom_font_import_failed">นำเข้าฟอนต์ไม่สำเร็จ: %1$s</string>
   <string name="setting_asr_configure_step_timestamp">เปิดใช้การประทับเวลา</string>
-  <string name="setting_asr_configure_step_timestamp_desc">ส่งคืนการประทับเวลาในระดับคำในอีเวนต์ delta ปิดใช้งานโดยค่าเริ่มต้นเพื่อประหยัด Token (rikkahub ยังไม่ได้ใช้งานข้อมูลนี้)</string>
   <string name="setting_asr_configure_step_hotwords">คำฮอตเวิร์ด</string>
   <string name="setting_asr_configure_step_hotwords_desc">รายการคำฮอตเวิร์ดคั่นด้วยเครื่องหมายจุลภาค เพื่อเพิ่มความแม่นยำในการรู้จำสำหรับชื่อเฉพาะหรือศัพท์เฉพาะทาง</string>
   <string name="setting_asr_page_add_provider">เพิ่มผู้ให้บริการ ASR</string>
@@ -901,7 +875,6 @@
   <string name="setting_page_web_server">เว็บเซิร์ฟเวอร์</string>
   <string name="setting_page_web_server_address_note">หมายเหตุเกี่ยวกับที่อยู่</string>
   <string name="setting_page_web_server_address_note_desc">ที่อยู่ LAN: ใช้ IP ของ WiFi บนอุปกรณ์ อุปกรณ์อื่นในเครือข่ายเดียวกันสามารถเข้าถึงได้ ไม่สามารถใช้ได้เมื่อเชื่อมต่อผ่านข้อมูลมือถือ\nที่อยู่ภายในเครื่อง: ใช้ localhost เข้าถึงได้เฉพาะบนอุปกรณ์นี้เท่านั้น\nที่อยู่ mDNS: ใช้ชื่อโฮสต์ .local อุปกรณ์อื่นในเครือข่ายเดียวกันสามารถเข้าถึงได้ด้วยชื่อ โดยไม่ต้องทราบ IP</string>
-  <string name="setting_page_web_server_desc">อนุญาตให้คุณเข้าถึง RikkaHub ผ่านเว็บ</string>
   <string name="setting_page_web_server_error">ข้อผิดพลาด</string>
   <string name="setting_page_web_server_jwt_enable">เปิดใช้การยืนยันตัวตน</string>
   <string name="setting_page_web_server_jwt_enable_desc">ต้องยืนยันรหัสผ่านเมื่อเข้าถึงอินเทอร์เฟซเว็บ</string>
@@ -1032,7 +1005,6 @@
   <string name="setting_page_search_title">บริการค้นหา</string>
   <string name="setting_page_share">แชร์</string>
   <string name="setting_page_share_desc">แชร์แอปนี้ให้เพื่อน</string>
-  <string name="setting_page_share_text">RikkaHub - ผู้ช่วย AI บน Android แบบโอเพนซอร์ส\n\nเว็บไซต์: https://rikka-ai.com/</string>
   <string name="setting_page_sponsor_alert_confirm">บริจาค</string>
   <string name="setting_page_sponsor_alert_desc">คุณเปิดแอปนี้มากกว่า 100 ครั้งแล้ว! หากคุณชอบใช้งาน โปรดพิจารณาสนับสนุนผู้พัฒนา</string>
   <string name="setting_page_sponsor_alert_dismiss">ไว้ทีหลัง</string>
@@ -1327,8 +1299,6 @@
   <string name="setting_update_reminder_pause_description">เลือกระยะเวลาที่จะหยุดการแจ้งเตือนการอัปเดตชั่วคราว การแจ้งเตือนจะกลับมาโดยอัตโนมัติ</string>
   <string name="setting_update_reminder_pause_days">%1$d วัน</string>
   <string name="setting_update_reminder_resume_now">กลับมาแจ้งเตือนทันที</string>
-  <string name="imggen_page_selected_count">เลือกแล้ว: %1$d</string>
-  <string name="imggen_page_select_image">เลือกรูปภาพ</string>
   <string name="workspace_detail_compatibility_mode">โหมดความเข้ากันได้</string>
   <string name="workspace_detail_compatibility_mode_desc">ลองเปิดใช้งานตัวเลือกนี้หากเทอร์มินัลเริ่มทำงานไม่สำเร็จ อาจทำให้ประสิทธิภาพลดลง มีผลกับการเปิดแท็บเทอร์มินัลใหม่และคำสั่งที่ตามมา</string>
   <string name="workspace_detail_settings_save_failed">บันทึกการตั้งค่าไม่สำเร็จ</string>
@@ -1362,11 +1332,6 @@
   <string name="assistant_page_time_reminder_interval_hint">ป้อนจำนวนเต็มบวก ระบบจะแทรกการเตือนเมื่อช่องว่างระหว่างข้อความเกินช่วงเวลานี้</string>
   <string name="assistant_page_time_reminder_interval_desc">แทรกการเตือนเมื่อช่องว่างระหว่างข้อความเกินช่วงเวลานี้ และจะแจ้งเตือนก่อนข้อความแรกของผู้ใช้เสมอ</string>
   <string name="assistant_page_time_reminder_interval_value">%1$d นาที</string>
-  <string name="imggen_page_delete_images_title">ลบรูปภาพ</string>
-  <string name="imggen_page_delete_images_message">ลบรูปภาพที่เลือก (%1$d) หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้</string>
-  <string name="imggen_page_delete_images_success">ลบรูปภาพแล้ว: %1$d</string>
-  <string name="imggen_page_delete_images_failed">ลบแล้ว: %1$d ล้มเหลว: %2$d โปรดลองอีกครั้ง</string>
-  <string name="imggen_page_deleting">กำลังลบ…</string>
   <string name="media_creation_status_running">กำลังสร้าง</string>
   <string name="media_creation_status_downloading">กำลังดาวน์โหลดผลลัพธ์</string>
   <string name="media_creation_status_succeeded">เสร็จสิ้น</string>
@@ -1491,7 +1456,6 @@
   <string name="chat_page_compress_conversation_changed">บทสนทนาเปลี่ยนแปลงระหว่างการบีบอัด โปรดลองอีกครั้ง</string>
   <string name="sketch">สเก็ตช์</string>
   <string name="sketch_draw_on_image">วาดบนรูปภาพ</string>
-  <string name="imggen_page_deprecated_warning">ฟีเจอร์นี้เลิกใช้งานแล้วและจะถูกนำออกในเวอร์ชันอนาคต โปรดใช้ %1$s แทน</string>
   <string name="chat_page_sort_conversations">เรียงลำดับแชท</string>
   <string name="chat_page_sort_by_update_time">ตามเวลาที่อัปเดตล่าสุด</string>
   <string name="chat_page_sort_by_create_time">ตามวันที่สร้าง</string>
@@ -1837,7 +1801,7 @@
   <string name="history_page_exit_selection">ออกจากการเลือก</string>
   <string name="history_page_delete_selected_text">บทสนทนาที่เลือก %1$d รายการจะถูกลบ การดำเนินการนี้ไม่สามารถเลิกทำได้</string>
   <string name="chat_page_conversation_map">แผนผังบทสนทนา</string>
-  <string name="assistant_page_local_tools_phone_use_restart_service">ปิดและเปิด \"RikkaHub Phone Use\" อีกครั้งในการตั้งค่าการช่วยเหลือพิเศษ</string>
+  <string name="assistant_page_local_tools_phone_use_restart_service">ปิดและเปิด \"9527 Phone Use\" อีกครั้งในการตั้งค่าการช่วยเหลือพิเศษ</string>
   <string name="assistant_page_local_tools_phone_use_floating_window_required">เปิดหน้าต่างลอยเบื้องหลังก่อน</string>
   <string name="phone_use_accessibility_description">อนุญาตให้ผู้ช่วย AI อ่านหน้าจอและแตะ ปัด และป้อนข้อความแทนคุณเมื่อคุณเปิดใช้เครื่องมือ Phone Use โดยระบบจะไม่ดำเนินการใดๆ เว้นแต่ผู้ช่วยกำลังทำงานที่คุณขอ</string>
   <string name="setting_display_page_auto_compress_title">บีบอัดบริบทอัตโนมัติ</string>
@@ -1854,7 +1818,6 @@
   <string name="quick_start_page_not_selected">ยังไม่ได้เลือก</string>
   <string name="quick_start_page_unnamed">ไม่มีชื่อ</string>
   <string name="quick_start_page_deepseek_title">ย้ายข้อมูลจาก DeepSeek</string>
-  <string name="quick_start_page_deepseek_desc">นำเข้าประวัติการแชทของคุณจากเว็บไซต์หรือแอป DeepSeek มาที่ RikkaHub จากนั้นเชื่อมต่อ API ของ DeepSeek เพื่อแชทต่อ</string>
   <string name="quick_start_page_deepseek_migrate_chats">ย้ายประวัติการแชท</string>
   <string name="quick_start_page_deepseek_export_title">ส่งออกข้อมูลจาก DeepSeek</string>
   <string name="quick_start_page_provider_summary">ผู้ให้บริการที่พร้อมใช้งาน: %1$d, โมเดล: %2$d</string>
@@ -1906,7 +1869,6 @@
   <string name="quick_start_page_ready_title">พร้อมแล้ว</string>
   <string name="quick_start_page_ready_desc">คุณสามารถเริ่มแชทได้แล้ว ฟีเจอร์เสริมด้านล่างนี้สามารถตั้งค่าได้ทุกเมื่อ</string>
   <string name="quick_start_page_setup_title">ตั้งค่าเสร็จในไม่กี่นาที</string>
-  <string name="quick_start_page_setup_desc">RikkaHub ไม่ได้ให้บริการโมเดลเอง ดังนั้นคุณต้องเชื่อมต่อผู้ให้บริการโมเดล ทำสองขั้นตอนที่จำเป็นด้านล่างให้เสร็จเพื่อเริ่มแชท</string>
   <string name="quick_start_page_start_chat">เริ่มแชท</string>
   <string name="quick_start_page_required_steps">ขั้นตอนที่จำเป็น</string>
   <string name="quick_start_page_provider_title">ตั้งค่าผู้ให้บริการ</string>
@@ -1919,11 +1881,10 @@
   <string name="assistant_page_local_tools_phone_use_title">Phone Use</string>
   <string name="assistant_page_local_tools_phone_use_desc">ให้ AI อ่านหน้าจอและควบคุมแอปอื่นบนโทรศัพท์นี้</string>
   <string name="assistant_page_local_tools_phone_use_service_off">บริการการช่วยเหลือพิเศษปิดอยู่ ปิดแล้วเปิดสวิตช์นี้อีกครั้งเพื่อเปิดการตั้งค่า หากระบบแสดงตัวเลือกนี้เป็นสีเทา ให้อนุญาตการตั้งค่าที่ถูกจำกัดสำหรับแอปนี้ในข้อมูลแอปก่อน</string>
-  <string name="assistant_page_local_tools_phone_use_enable_service">เปิด \"RikkaHub Phone Use\" ในการตั้งค่าการช่วยเหลือพิเศษ</string>
-  <string name="assistant_page_local_tools_phone_use_service_stopped">ระบบได้หยุดบริการการช่วยเหลือพิเศษแล้ว แม้ว่าการตั้งค่าระบบยังแสดงว่าเปิดอยู่ (โทรศัพท์บางรุ่นทำเช่นนี้หลังจากปัดแอปออกจากแอปที่ใช้ล่าสุด) ปิดแล้วเปิดสวิตช์นี้อีกครั้งเพื่อเปิดการตั้งค่า จากนั้นปิดและเปิด \"RikkaHub Phone Use\" ที่นั่น การล็อก RikkaHub ไว้ในแอปที่ใช้ล่าสุดและอนุญาตให้เริ่มทำงานอัตโนมัติจะช่วยป้องกันไม่ให้เกิดซ้ำ</string>
+  <string name="assistant_page_local_tools_phone_use_enable_service">เปิด \"9527 Phone Use\" ในการตั้งค่าการช่วยเหลือพิเศษ</string>
+  <string name="assistant_page_local_tools_phone_use_service_stopped">ระบบได้หยุดบริการการช่วยเหลือพิเศษแล้ว แม้ว่าการตั้งค่าระบบยังแสดงว่าเปิดอยู่ (โทรศัพท์บางรุ่นทำเช่นนี้หลังจากปัดแอปออกจากแอปที่ใช้ล่าสุด) ปิดแล้วเปิดสวิตช์นี้อีกครั้งเพื่อเปิดการตั้งค่า จากนั้นปิดและเปิด \"9527 Phone Use\" ที่นั่น การล็อก 9527 ไว้ในแอปที่ใช้ล่าสุดและอนุญาตให้เริ่มทำงานอัตโนมัติจะช่วยป้องกันไม่ให้เกิดซ้ำ</string>
   <string name="quick_start_page_deepseek_export_desc">เปิดเว็บไซต์ DeepSeek ในเบราว์เซอร์และลงชื่อเข้าใช้ ไปที่ การตั้งค่า → การจัดการข้อมูล เลือกส่งออกแชททั้งหมด แล้วบันทึกไฟล์ ZIP ที่ดาวน์โหลดมา ไม่จำเป็นต้องแตกไฟล์</string>
   <string name="quick_start_page_deepseek_open_web">เปิดเว็บไซต์ DeepSeek</string>
-  <string name="quick_start_page_deepseek_import_title">นำเข้าสู่ RikkaHub</string>
   <string name="quick_start_page_deepseek_import_desc">เลือกไฟล์ ZIP จากขั้นตอนก่อนหน้า สำหรับแต่ละแชท แขนงที่แสดงอยู่ในปัจจุบันจะถูกนำเข้า รวมถึงการให้เหตุผลและไฟล์แนบ ไปยังผู้ช่วยปัจจุบัน \"%1$s\" แชทที่นำเข้าแล้วจะถูกข้าม ดังนั้นการนำเข้าซ้ำจึงปลอดภัย</string>
   <string name="quick_start_page_deepseek_importing">กำลังนำเข้า…</string>
   <string name="quick_start_page_deepseek_import_another">นำเข้า ZIP อื่น</string>
