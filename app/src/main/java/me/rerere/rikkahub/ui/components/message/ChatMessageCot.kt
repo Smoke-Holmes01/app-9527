@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.local.IMAGE_GENERATION_TOOL_NAME
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIContext
 import me.rerere.rikkahub.ui.components.message.tools.ToolUIRegistry
 import me.rerere.rikkahub.ui.modifier.shimmer
@@ -223,12 +224,14 @@ sealed interface MessagePartBlock {
 
     /** 成功执行的 chart_display 工具调用, 在正文中以图表卡片展示 */
     data class ChartBlock(val tool: UIMessagePart.Tool, val index: Int) : MessagePartBlock
+
+    data class GeneratedImagesBlock(val images: List<UIMessagePart.Image>, val index: Int) : MessagePartBlock
 }
 
 /**
  * 将 parts 分组成 ThinkingBlock 和 ContentBlock
  * 连续的 Reasoning、客户端 Tool、ServerTool 和 Notice 会被分组到一个 ThinkingBlock 中
- * 成功执行的 chart_display 原地替换为 ChartBlock (会切断所在的 ThinkingBlock);
+ * 成功的图表和生图工具结果在原位置进入正文，会切断所在的 ThinkingBlock。
  * 生成中或失败的调用仍作为普通 ToolStep 展示
  */
 fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
@@ -249,11 +252,23 @@ fun List<UIMessagePart>.groupMessageParts(): List<MessagePartBlock> {
             }
 
             is UIMessagePart.Tool -> {
-                if (part.isSuccessfulChartDisplay()) {
-                    flushThinkingSteps()
-                    result.add(MessagePartBlock.ChartBlock(part, index))
+                val generatedImages = if (part.toolName == IMAGE_GENERATION_TOOL_NAME) {
+                    part.output.filterIsInstance<UIMessagePart.Image>().filter { it.url.isNotBlank() }
                 } else {
-                    currentThinkingSteps.add(ThinkingStep.ToolStep(part))
+                    emptyList()
+                }
+                when {
+                    generatedImages.isNotEmpty() -> {
+                        flushThinkingSteps()
+                        result.add(MessagePartBlock.GeneratedImagesBlock(generatedImages, index))
+                    }
+
+                    part.isSuccessfulChartDisplay() -> {
+                        flushThinkingSteps()
+                        result.add(MessagePartBlock.ChartBlock(part, index))
+                    }
+
+                    else -> currentThinkingSteps.add(ThinkingStep.ToolStep(part))
                 }
             }
 

@@ -6,10 +6,8 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.net.toFile
 import androidx.core.net.toUri
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -23,6 +21,10 @@ import me.rerere.rikkahub.data.repository.FilesRepository
 import me.rerere.rikkahub.utils.exportImage
 import me.rerere.rikkahub.utils.exportImageFile
 import me.rerere.rikkahub.utils.getActivity
+import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -43,18 +45,68 @@ class FilesManager(
     ): ManagedFileEntity = withContext(Dispatchers.IO) {
         val resolvedName = displayName ?: getFileNameFromUri(uri) ?: "file"
         val resolvedMime = mimeType ?: getFileMimeType(uri) ?: "application/octet-stream"
-        val target = createTargetFile(folder, resolvedName, resolvedMime)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output ->
-                input.copyTo(output)
-            }
+        saveManagedFromStream(folder, resolvedName, resolvedMime) {
+            context.contentResolver.openInputStream(uri) ?: error("Failed to open input stream for $uri")
         }
-        createManagedFileEntity(
-            folder = folder,
-            file = target,
-            displayName = resolvedName,
-            mimeType = resolvedMime,
-        )
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun copyChatImageToUpload(image: String): ManagedFileEntity = withContext(Dispatchers.IO) {
+        val uri = if (image.startsWith('/')) File(image).toUri() else image.toUri()
+        when (uri.scheme) {
+            "file", "content" -> saveUploadFromUri(uri, displayName = getFileNameFromUri(uri) ?: uri.lastPathSegment)
+            "data" -> {
+                val header = image.substringBefore(',', missingDelimiterValue = "")
+                require(header.startsWith("data:image/") && header.endsWith(";base64")) { "Invalid image data" }
+                val mimeType = header.removePrefix("data:").substringBefore(';')
+                saveManagedFromStream(FileFolders.UPLOAD, "reference-image", mimeType) {
+                    Base64.decode(image.substringAfter(',')).inputStream()
+                }
+            }
+            "http", "https" -> {
+                val connection = URL(image).openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 30_000
+                    check(connection.responseCode in 200..299) { "Could not read the image response" }
+                    val name = uri.lastPathSegment ?: "reference-image"
+                    val mimeType = connection.contentType?.substringBefore(';') ?: "application/octet-stream"
+                    saveManagedFromStream(FileFolders.UPLOAD, name, mimeType) { connection.inputStream }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            else -> error("Unsupported image source")
+        }
+    }
+
+    private suspend fun saveManagedFromStream(
+        folder: String,
+        displayName: String,
+        mimeType: String,
+        openStream: () -> InputStream,
+    ): ManagedFileEntity {
+        val target = createTargetFile(folder, displayName, mimeType)
+        try {
+            openStream().use { source ->
+                target.outputStream().use { output ->
+                    source.copyTo(output)
+                }
+            }
+            return createManagedFileEntity(
+                folder = folder,
+                file = target,
+                displayName = displayName,
+                mimeType = mimeType,
+            )
+        } catch (e: Throwable) {
+            target.delete()
+            withContext(NonCancellable) {
+                runCatching { repository.deleteByPath(buildRelativePath(folder, target)) }
+                    .onFailure { Log.w(TAG, "Failed to remove an incomplete managed file record", it) }
+            }
+            throw e
+        }
     }
 
     suspend fun saveManagedFromBytes(
@@ -189,7 +241,9 @@ class FilesManager(
                                 val urls = createChatFilesByByteArrays(listOf(byteArray))
                                 Log.i(
                                     TAG,
-                                    "convertBase64ImagePartToLocalFile: convert base64 img to ${urls.joinToString(", ")}"
+                                    "convertBase64ImagePartToLocalFile: convert base64 img to ${urls.joinToString(
+                                        ", "
+                                    )}"
                                 )
                                 part.copy(
                                     url = urls.first().toString(),
@@ -340,7 +394,7 @@ class FilesManager(
         var inserted = 0
         val diskRelativePaths = HashSet<String>()
         diskFiles.forEach { file ->
-            val relativePath = "${folder}/${file.name}"
+            val relativePath = "$folder/${file.name}"
             diskRelativePaths.add(relativePath)
             val existing = repository.getByPath(relativePath)
             if (existing == null) {

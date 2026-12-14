@@ -4,8 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.net.toFile
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,9 +23,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.ai.ui.UIMessagePart
 import me.rerere.common.http.await
+import me.rerere.mediagen.model.ImageRole
+import me.rerere.mediagen.model.MediaGenerationInput
 import me.rerere.mediagen.model.MediaGenerationModel
 import me.rerere.mediagen.model.MediaGenerationOutput
+import me.rerere.mediagen.model.MediaGenerationRequest
 import me.rerere.mediagen.model.MediaGenerationStatus
 import me.rerere.mediagen.model.MediaGenerationTask
 import me.rerere.mediagen.model.MediaKind
@@ -35,7 +42,12 @@ import me.rerere.rikkahub.MEDIA_CREATION_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.resolvedMediaGenerationProviders
+import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
+import me.rerere.rikkahub.data.files.FileFolders
+import me.rerere.rikkahub.data.files.FileUtils
+import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.files.MediaCreationFiles
+import me.rerere.rikkahub.data.files.saveUploadFromUri
 import me.rerere.rikkahub.data.model.MediaCreationAsset
 import me.rerere.rikkahub.data.model.MediaCreationOutput
 import me.rerere.rikkahub.data.model.MediaCreationParams
@@ -60,6 +72,11 @@ import kotlin.time.toJavaDuration
 import kotlin.uuid.Uuid
 
 private const val TAG = "MediaCreationService"
+private const val CHAT_IMAGE_EDIT_REJECTED =
+    "The selected image model could not edit these reference images. Check that it supports editing and accepts these images."
+
+/** A reference-image error that can be included in the chat tool result. */
+internal class ChatImageReferenceException(message: String) : IllegalArgumentException(message)
 
 /**
  * 一次提交的内容。[assets] 可以指向任何已有的本地文件（草稿里的素材、别的记录的输入或输出），
@@ -92,8 +109,147 @@ class MediaCreationService(
     private val manager: MediaGenerationManager,
     private val remoteFileStore: RemoteFileStore,
     private val okHttpClient: OkHttpClient,
+    private val filesManager: FilesManager,
 ) {
     private val jobs = ConcurrentHashMap<Uuid, Job>()
+
+    /** Generates or edits an image in the calling chat coroutine and saves the results as chat attachments. */
+    suspend fun generateChatImages(
+        provider: MediaGenerationProviderSetting,
+        model: MediaGenerationModel,
+        prompt: String,
+        referenceImages: List<UIMessagePart.Image> = emptyList(),
+    ): List<UIMessagePart.Image> {
+        val capabilities = provider.capabilities(model.kind)?.takeIf { model.kind == MediaKind.IMAGE }
+        if (referenceImages.isNotEmpty() &&
+            (capabilities == null || ImageRole.REFERENCE !in capabilities.imageRoles ||
+                capabilities.requiresRemoteInputs)
+        ) {
+            throw ChatImageReferenceException("The selected image provider cannot edit local chat attachments.")
+        }
+        require(
+            capabilities != null
+        ) { context.getString(R.string.media_creation_error_kind_unsupported, provider.name) }
+        val text = prompt.trim()
+        require(text.isNotEmpty()) { "An image prompt is required." }
+        val saved = mutableListOf<ManagedFileEntity>()
+        return try {
+            withContext(Dispatchers.IO) {
+                val created = submitChatImage(provider, model, text, referenceImages)
+                val task = if (created.isTerminal) {
+                    created
+                } else {
+                    check(created.id.isNotBlank()) { "The image provider returned no task ID." }
+                    delay(POLL_INTERVAL)
+                    awaitTask(provider, model, created.id, since = Instant.now())
+                }
+                if (referenceImages.isNotEmpty() && task.status == MediaGenerationStatus.FAILED) {
+                    throw ChatImageReferenceException(CHAT_IMAGE_EDIT_REJECTED)
+                }
+                check(task.status == MediaGenerationStatus.SUCCEEDED) { task.failureMessage(context) }
+                saveChatImages(provider, task.outputs, saved)
+            }
+        } catch (e: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) {
+                saved.forEach { file ->
+                    runCatching { filesManager.delete(file.id) }
+                        .onFailure { Log.w(TAG, "Failed to remove an unused chat image", it) }
+                }
+            }
+            if (referenceImages.isNotEmpty() && e is MediaGenerationApiException) {
+                when (e.statusCode) {
+                    400, 404, 405, 415, 422 -> throw ChatImageReferenceException(CHAT_IMAGE_EDIT_REJECTED)
+                    413 -> throw ChatImageReferenceException(
+                        "The selected image provider rejected the size of the reference images."
+                    )
+                }
+            }
+            throw e
+        }
+    }
+
+    private suspend fun submitChatImage(
+        provider: MediaGenerationProviderSetting,
+        model: MediaGenerationModel,
+        prompt: String,
+        referenceImages: List<UIMessagePart.Image>,
+    ): MediaGenerationTask {
+        val stagingDir = lazy { File(context.cacheDir, "chat_image_references_${Uuid.random()}") }
+        try {
+            val inputs = referenceImages.mapIndexed { index, reference ->
+                currentCoroutineContext().ensureActive()
+                val position = index + 1
+                val uri = reference.url.toUri()
+                val relativePath = if (uri.scheme == "file" && uri.authority.isNullOrEmpty() &&
+                    !uri.path.isNullOrEmpty()) {
+                    FileUtils.getRelativePathInFilesDir(context.filesDir, uri.toFile())
+                } else {
+                    null
+                }
+                if (relativePath == null || relativePath.substringBeforeLast('/', "") != FileFolders.UPLOAD) {
+                    throw ChatImageReferenceException("Reference image $position is not a local chat attachment.")
+                }
+                val source = context.filesDir.resolve(relativePath)
+                if (!source.isFile || !source.canRead()) {
+                    throw ChatImageReferenceException(
+                        "Reference image $position is no longer available. Attach it again to edit it."
+                    )
+                }
+                val prepared = try {
+                    MediaCreationFiles.prepareReferenceImage(context, source) { stagingDir.value }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                    ?: throw ChatImageReferenceException(
+                        "Reference image $position could not be read as a supported image."
+                    )
+                MediaGenerationInput.Image(url = prepared.absolutePath, role = ImageRole.REFERENCE)
+            }
+            val request = MediaGenerationRequest(prompt = prompt, inputs = inputs)
+            return manager.create(provider, model, request).getOrElse { error ->
+                currentCoroutineContext().ensureActive()
+                if (inputs.any { !File(it.url).isFile }) {
+                    throw ChatImageReferenceException(
+                        "A reference image is no longer available. Attach it again to edit it."
+                    )
+                }
+                throw error
+            }
+        } finally {
+            if (stagingDir.isInitialized()) stagingDir.value.deleteRecursively()
+        }
+    }
+
+    private suspend fun saveChatImages(
+        provider: MediaGenerationProviderSetting,
+        outputs: List<MediaGenerationOutput>,
+        saved: MutableList<ManagedFileEntity>,
+    ): List<UIMessagePart.Image> {
+        val stagingDir = File(context.cacheDir, "chat_images_${Uuid.random()}")
+        check(stagingDir.mkdir()) { context.getString(R.string.media_creation_error_save_failed) }
+        try {
+            outputs.forEachIndexed { index, output ->
+                if (!output.mimeType.startsWith("image/", ignoreCase = true)) return@forEachIndexed
+                val fileName = "generated-image-${index + 1}.${output.fileExtension()}"
+                val staged = File(stagingDir, fileName)
+                if (!writeOutput(provider, output, staged)) return@forEachIndexed
+                check(MediaCreationFiles.imageInfo(staged) != null) { "The provider returned an invalid image." }
+                currentCoroutineContext().ensureActive()
+                // Keep the file record and the rollback list in sync if cancellation arrives during the insert.
+                withContext(NonCancellable) {
+                    saved += filesManager.saveUploadFromUri(staged.toUri(), fileName, output.mimeType)
+                }
+                staged.delete()
+            }
+        } finally {
+            stagingDir.deleteRecursively()
+        }
+        currentCoroutineContext().ensureActive()
+        check(saved.isNotEmpty()) { context.getString(R.string.media_creation_error_no_output) }
+        return saved.map { UIMessagePart.Image(filesManager.getFile(it).toUri().toString()) }
+    }
 
     /**
      * 新建一条记录并开始生成。提交过程放在应用级作用域里，调用方中途被取消也不会留下半条记录。
@@ -266,9 +422,12 @@ class MediaCreationService(
             .resolvedMediaGenerationProviders().find { it.id == record.providerId }
             ?: error(context.getString(R.string.media_creation_error_provider_deleted, record.providerName))
         val model = MediaGenerationModel(modelId = record.modelId, kind = record.kind)
+        val updateStatus: suspend (MediaGenerationStatus) -> Unit = { status ->
+            repository.updateRecord(record.id) { it.copy(status = status.toCreationStatus(it.status)) }
+        }
 
         val task = if (record.taskId != null) {
-            awaitTask(setting, model, record.id, record.taskId, since = record.updateAt)
+            awaitTask(setting, model, record.taskId, since = record.updateAt, updateStatus = updateStatus)
         } else {
             val created = create(setting, model, record)
             if (created.isTerminal) {
@@ -281,7 +440,7 @@ class MediaCreationService(
                     }
                 }
                 delay(POLL_INTERVAL)
-                awaitTask(setting, model, record.id, created.id, since = Instant.now())
+                awaitTask(setting, model, created.id, since = Instant.now(), updateStatus = updateStatus)
             }
         }
 
@@ -340,9 +499,9 @@ class MediaCreationService(
     private suspend fun awaitTask(
         setting: MediaGenerationProviderSetting,
         model: MediaGenerationModel,
-        recordId: Uuid,
         taskId: String,
         since: Instant,
+        updateStatus: suspend (MediaGenerationStatus) -> Unit = {},
     ): MediaGenerationTask {
         val deadline = since + MAX_WAIT.toJavaDuration()
         var failures = 0
@@ -352,7 +511,7 @@ class MediaCreationService(
             result.onSuccess { task ->
                 failures = 0
                 if (task.isTerminal) return task
-                repository.updateRecord(recordId) { it.copy(status = task.status.toCreationStatus(it.status)) }
+                updateStatus(task.status)
             }.onFailure { error ->
                 failures++
                 Log.w(TAG, "Query $taskId failed ($failures)", error)
@@ -397,17 +556,7 @@ class MediaCreationService(
         outputs.mapIndexedNotNull { index, output ->
             val isVideo = output.mimeType.startsWith("video/")
             val file = File(dir, "$OUTPUT_PREFIX$index.${output.fileExtension()}")
-            val data = output.data
-            val url = output.url
-            when {
-                data != null -> file.writeBytes(data)
-                url != null -> {
-                    Log.i(TAG, "Downloading output $index (${output.mimeType}) from $url")
-                    download(setting, url, file)
-                    Log.i(TAG, "Downloaded output $index: ${file.length()} bytes -> ${file.name}")
-                }
-                else -> return@mapIndexedNotNull null
-            }
+            if (!writeOutput(setting, output, file)) return@mapIndexedNotNull null
 
             if (isVideo) {
                 val poster = File(dir, "$OUTPUT_PREFIX${index}_poster.jpg")
@@ -437,6 +586,21 @@ class MediaCreationService(
                 )
             }
         }
+    }
+
+    private suspend fun writeOutput(
+        setting: MediaGenerationProviderSetting,
+        output: MediaGenerationOutput,
+        target: File,
+    ): Boolean {
+        val data = output.data
+        val url = output.url
+        when {
+            data != null -> target.writeBytes(data)
+            url != null -> download(setting, url, target)
+            else -> return false
+        }
+        return true
     }
 
     private suspend fun download(

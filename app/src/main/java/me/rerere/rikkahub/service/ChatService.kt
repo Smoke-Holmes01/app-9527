@@ -50,6 +50,7 @@ import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.ai.prompts.buildCompressPrompt
 import me.rerere.rikkahub.data.ai.tools.InvalidMcpServerNamesException
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.ai.tools.shouldUseExternalWebSearch
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.getAssistantById
@@ -866,10 +867,11 @@ class ChatService(
         }
     }
 
-    // 模型不支持工具调用时，搜索和 MCP 工具都不会生效，提醒一下
+    // 模型不支持工具调用时，提醒已启用相关工具的用户
     private fun warnIfToolsUnavailable(turn: ChatTurnContext, conversationId: Uuid) {
         if (ModelAbility.TOOL in turn.model.abilities) return
         if (shouldUseExternalWebSearch(turn.assistant, turn.model) ||
+            LocalToolOption.ImageGeneration in turn.assistant.localTools ||
             mcpManager.getAllAvailableTools(turn.assistant).isNotEmpty()
         ) {
             addError(

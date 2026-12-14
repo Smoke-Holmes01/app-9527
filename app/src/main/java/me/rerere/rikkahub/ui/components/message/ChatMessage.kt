@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -124,6 +125,7 @@ fun ChatMessage(
     onClearTranslation: (UIMessage) -> Unit = {},
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
+    onUseImageAsReference: (suspend (String) -> Boolean)? = null,
 ) {
     val message = node.messages[node.selectIndex]
     if (message.isContextCheckpoint) {
@@ -198,6 +200,7 @@ fun ChatMessage(
                 model = model,
                 onToolApproval = onToolApproval,
                 onToolAnswer = onToolAnswer,
+                onUseImageAsReference = onUseImageAsReference,
                 onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
             )
 
@@ -309,6 +312,7 @@ private fun MessagePartsBlock(
     onToolApproval: ((toolCallId: String, approved: Boolean, reason: String) -> Unit)? = null,
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onUserMessageClick: (() -> Unit)? = null,
+    onUseImageAsReference: (suspend (String) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
     // 消息输出HapticFeedback
@@ -420,6 +424,10 @@ private fun MessagePartsBlock(
                 spec?.let { ChartCard(spec = it) }
             }
 
+            is MessagePartBlock.GeneratedImagesBlock -> key(block.index) {
+                ChatMessageGeneratedImages(block.images, onUseImageAsReference)
+            }
+
             is MessagePartBlock.ContentBlock -> key(block.index) {
                 when (val part = block.part) {
                     is UIMessagePart.Text -> {
@@ -529,6 +537,7 @@ private fun MessagePartsBlock(
                             ZoomableAsyncImage(
                                 model = part.url,
                                 contentDescription = null,
+                                onUseAsReference = onUseImageAsReference,
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.large)
                                     .height(72.dp)
@@ -581,6 +590,26 @@ private fun MessagePartsBlock(
     // Annotations (always rendered at the end)
     if (annotations.isNotEmpty()) {
         ChatMessageCitations(annotations = annotations)
+    }
+}
+
+@Composable
+internal fun ChatMessageGeneratedImages(
+    images: List<UIMessagePart.Image>,
+    onUseImageAsReference: (suspend (String) -> Boolean)? = null,
+) {
+    val contentDescription = stringResource(R.string.setting_page_built_in_tools_image_generation)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        images.fastForEach { image ->
+            ZoomableAsyncImage(
+                model = image.url,
+                contentDescription = contentDescription,
+                onUseAsReference = onUseImageAsReference,
+                modifier = Modifier
+                    .sizeIn(maxHeight = 300.dp)
+                    .clip(MaterialTheme.shapes.large),
+            )
+        }
     }
 }
 

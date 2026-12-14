@@ -6,6 +6,7 @@ import me.rerere.mediagen.model.MediaGenerationModel
 import me.rerere.mediagen.model.MediaKind
 import me.rerere.mediagen.provider.MediaGenerationCustomHeader
 import me.rerere.mediagen.provider.MediaGenerationProviderSetting
+import me.rerere.mediagen.provider.capabilities
 import kotlin.reflect.KClass
 import kotlin.uuid.Uuid
 
@@ -177,6 +178,13 @@ fun resolveMediaProvider(
 
 fun Settings.resolvedMediaGenerationProviders(): List<MediaGenerationProviderSetting> =
     mediaGenerationProviders.map { resolveMediaProvider(it, providers) }
+
+fun Settings.resolvedImageGenerationProviders(): List<MediaGenerationProviderSetting> =
+    resolvedMediaGenerationProviders().mapNotNull { provider ->
+        if (provider.capabilities(MediaKind.IMAGE) == null) return@mapNotNull null
+        val models = provider.models.filter { it.kind == MediaKind.IMAGE && it.modelId.isNotBlank() }
+        if (models.isEmpty()) null else provider.copyProvider(models = models)
+    }
 
 fun Settings.findLinkedChatProvider(media: MediaGenerationProviderSetting): ProviderSetting.ApiKey? =
     media.linkedProviderId?.let { id -> providers.find { it.id == id } as? ProviderSetting.ApiKey }

@@ -105,6 +105,7 @@ fun ChatList(
     onToolAnswer: ((toolCallId: String, answer: String) -> Unit)? = null,
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
+    onUseImageAsReference: (suspend (String) -> Boolean)? = null,
 ) {
     val previewProgress = rememberPreviewSwipeProgress(previewMode)
     val scope = rememberCoroutineScope()
@@ -167,6 +168,7 @@ fun ChatList(
                 onToolAnswer = onToolAnswer,
                 onToggleFavorite = onToggleFavorite,
                 onConversationSystemPromptChange = onConversationSystemPromptChange,
+                onUseImageAsReference = onUseImageAsReference,
                 selectionState = selectionState,
             )
         }
@@ -241,6 +243,7 @@ private fun ChatListNormal(
     onToggleFavorite: ((MessageNode) -> Unit)? = null,
     onConversationSystemPromptChange: ((String?) -> Unit)? = null,
     selectionState: ChatSelectionState,
+    onUseImageAsReference: (suspend (String) -> Boolean)?,
 ) {
     val scope = rememberCoroutineScope()
     val loadingState by rememberUpdatedState(loading)
@@ -376,6 +379,7 @@ private fun ChatListNormal(
                     ) {
                         ChatMessage(
                             node = node,
+                            onUseImageAsReference = onUseImageAsReference.takeUnless { selectionState.selecting },
                             model = node.currentMessage.modelId?.let(modelById::get)
                                 ?: node.currentMessage.snapshotModel(),
                             assistant = assistant,

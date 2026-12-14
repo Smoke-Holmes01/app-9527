@@ -6,7 +6,10 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.ai.tools.local.CHAT_IMAGE_REFERENCE_METADATA_KEY
 import me.rerere.rikkahub.data.model.ChatDraft
 import kotlin.uuid.Uuid
 
@@ -150,6 +153,13 @@ class ChatInputState {
             newMessage.add(UIMessagePart.Image(uri.toString()))
         }
         messageContent = newMessage
+    }
+
+    fun addReferenceImage(uri: Uri) {
+        messageContent += UIMessagePart.Image(
+            url = uri.toString(),
+            metadata = buildJsonObject { put(CHAT_IMAGE_REFERENCE_METADATA_KEY, true) },
+        )
     }
 
     fun addVideos(uris: List<Uri>) {

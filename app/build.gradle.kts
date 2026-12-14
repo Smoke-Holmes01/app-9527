@@ -24,8 +24,8 @@ android {
         applicationId = "me.chat.v9527"
         minSdk = 26
         targetSdk = 37
-        versionCode = 201
-        versionName = "3.3.4"
+        versionCode = 202
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

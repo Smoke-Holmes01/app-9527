@@ -31,7 +31,14 @@ val appModule = module {
     }
 
     single {
-        LocalTools(get(), get(), get(), get(), get())
+        LocalTools(
+            context = get(),
+            eventBus = get(),
+            settingsStore = get(),
+            phoneUseManager = get(),
+            filesManager = get(),
+            mediaCreationService = get(),
+        )
     }
 
     single {
@@ -137,6 +144,7 @@ val appModule = module {
             manager = get(),
             remoteFileStore = get(),
             okHttpClient = get(),
+            filesManager = get(),
         )
     }
 }

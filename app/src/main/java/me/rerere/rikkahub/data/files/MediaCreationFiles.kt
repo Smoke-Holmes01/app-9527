@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import androidx.core.net.toUri
+import androidx.exifinterface.media.ExifInterface
 import me.rerere.rikkahub.utils.ImageUtils
 import java.io.File
 import kotlin.uuid.Uuid
@@ -19,6 +21,7 @@ object MediaCreationFiles {
         val width: Int,
         val height: Int,
         val durationSeconds: Double? = null,
+        val mimeType: String? = null,
     )
 
     /**
@@ -31,8 +34,9 @@ object MediaCreationFiles {
         var sampleSize = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > MAX_IMAGE_SIZE) sampleSize *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: error("无法读取图片")
+        val decoded =
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: error("无法读取图片")
         val bitmap = ImageUtils.correctImageOrientation(context, uri, decoded)
         try {
             // 带透明通道的图片保留 PNG，其余用 JPEG 控制体积
@@ -43,11 +47,30 @@ object MediaCreationFiles {
             }
             dir.mkdirs()
             return File(dir, "${Uuid.random()}.$extension").also { file ->
-                file.outputStream().use { bitmap.compress(format, JPEG_QUALITY, it) }
+                file.outputStream().use { check(bitmap.compress(format, JPEG_QUALITY, it)) }
             }
         } finally {
             bitmap.recycle()
         }
+    }
+
+    /** Keep compatible originals. Stage a normalized copy only when the source needs conversion. */
+    fun prepareReferenceImage(context: Context, source: File, stagingDir: () -> File): File? {
+        val info = imageInfo(source) ?: return null
+        val expectedMime = when (source.extension.lowercase()) {
+            "png" -> "image/png"
+            "jpeg", "jpg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            else -> null
+        }
+        if (expectedMime != null && expectedMime == info.mimeType && maxOf(info.width, info.height) <= MAX_IMAGE_SIZE) {
+            val needsOrientationCorrection = runCatching {
+                val exif = ExifInterface(source)
+                exif.rotationDegrees != 0 || exif.isFlipped
+            }.getOrDefault(false)
+            if (!needsOrientationCorrection) return source
+        }
+        return importImage(context, source.toUri(), stagingDir())
     }
 
     fun importVideo(context: Context, uri: Uri, dir: File): File {
@@ -67,12 +90,13 @@ object MediaCreationFiles {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        return MediaInfo(width = bounds.outWidth, height = bounds.outHeight)
+        return MediaInfo(width = bounds.outWidth, height = bounds.outHeight, mimeType = bounds.outMimeType)
     }
 
     fun videoInfo(file: File): MediaInfo? = file.withRetriever { retriever ->
         val width = retriever.metadataInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH) ?: return@withRetriever null
-        val height = retriever.metadataInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: return@withRetriever null
+        val height =
+            retriever.metadataInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT) ?: return@withRetriever null
         val rotated = retriever.metadataInt(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) in listOf(90, 270)
         MediaInfo(
             width = if (rotated) height else width,

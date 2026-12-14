@@ -65,6 +65,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.rerere.ai.provider.Model
+import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.ArrowLeft01
@@ -74,10 +75,15 @@ import me.rerere.hugeicons.stroke.Menu03
 import me.rerere.hugeicons.stroke.MessageAdd01
 import me.rerere.hugeicons.stroke.MoreVertical
 import me.rerere.hugeicons.stroke.Share04
+import me.rerere.mediagen.model.ImageRole
+import me.rerere.mediagen.model.MediaKind
+import me.rerere.mediagen.provider.capabilities
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.datastore.ChatScrollMode
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.findProvider
+import me.rerere.rikkahub.data.datastore.resolvedImageGenerationProviders
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
@@ -314,6 +320,19 @@ private fun ChatPageContent(
     )
     val allowAudioVideoAttachments =
         currentChatModel?.findProvider(setting.providers) is ProviderSetting.Google
+    val imageGenerationModelId = assistant.imageGenerationModelId
+    val hasReferenceModel = remember(imageGenerationModelId, setting.mediaGenerationProviders, setting.providers) {
+        imageGenerationModelId != null && setting.resolvedImageGenerationProviders().any { provider ->
+            provider.models.any { it.id == imageGenerationModelId } &&
+                provider.capabilities(MediaKind.IMAGE)?.imageRoles?.contains(ImageRole.REFERENCE) == true
+        }
+    }
+    val canReferenceImage = hasReferenceModel && LocalToolOption.ImageGeneration in assistant.localTools &&
+        currentChatModel?.abilities?.contains(ModelAbility.TOOL) == true
+    val referenceImageError = stringResource(
+        R.string.chat_input_file_read_failed,
+        stringResource(R.string.media_creation_page_reference_image),
+    )
 
     val completionProviders = remember(assistant.workspaceId, conversation.workspaceCwd, workspaceRepository) {
         assistant.workspaceId?.let { workspaceId ->
@@ -463,6 +482,13 @@ private fun ChatPageContent(
                 errors = errors,
                 onDismissError = onDismissError,
                 onClearAllErrors = onClearAllErrors,
+                onUseImageAsReference = if (canReferenceImage) {
+                    { image ->
+                        val added = vm.addImageReference(image)
+                        if (!added) toaster.show(message = referenceImageError, type = ToastType.Error)
+                        added
+                    }
+                } else null,
                 onRegenerate = {
                     chatScrollAnchor.anchorTurnOf(conversation.messageNodes, it.id)
                     vm.regenerateAtMessage(it)

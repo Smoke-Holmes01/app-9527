@@ -40,6 +40,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Cancel01
@@ -48,10 +49,11 @@ import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.PaintBoard
 import me.rerere.hugeicons.stroke.Video01
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.tools.local.CHAT_IMAGE_REFERENCE_METADATA_KEY
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.ui.components.ui.ImagePreviewDialog
-import me.rerere.ui.sketch.SketchDialog
 import me.rerere.rikkahub.ui.hooks.ChatInputState
+import me.rerere.ui.sketch.SketchDialog
 import org.koin.compose.koinInject
 
 @Composable
@@ -91,7 +93,7 @@ internal fun MediaFileInputRow(
                         return@launch
                     }
                     state.messageContent = state.messageContent.map {
-                        if (it == part) UIMessagePart.Image(uri.toString()) else it
+                        if (it == part) part.copy(url = uri.toString()) else it
                     }
                     if (state.shouldDeleteFileOnRemove(part)) {
                         filesManager.deleteChatFiles(listOf(part.url.toUri()))
@@ -137,12 +139,16 @@ internal fun MediaFileInputRow(
             when (part) {
                 is UIMessagePart.Image -> {
                     AttachmentChip(
-                        title = attachmentNameFromUrl(
-                            url = part.url,
-                            fallback = "image",
-                            displayNameByRelativePath = displayNameByRelativePath,
-                            displayNameByFileName = displayNameByFileName
-                        ),
+                        title = if (part.metadata?.get(CHAT_IMAGE_REFERENCE_METADATA_KEY) == JsonPrimitive(true)) {
+                            stringResource(R.string.media_creation_page_reference_image)
+                        } else {
+                            attachmentNameFromUrl(
+                                url = part.url,
+                                fallback = "image",
+                                displayNameByRelativePath = displayNameByRelativePath,
+                                displayNameByFileName = displayNameByFileName,
+                            )
+                        },
                         leading = {
                             Surface(
                                 modifier = Modifier.size(34.dp),

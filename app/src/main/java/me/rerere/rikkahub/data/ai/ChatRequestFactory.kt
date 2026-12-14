@@ -15,6 +15,8 @@ import me.rerere.ai.agent.withRetry
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.Tool
+import me.rerere.ai.provider.BuiltInTools
+import me.rerere.ai.provider.Modality
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
@@ -25,6 +27,8 @@ import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
+import me.rerere.rikkahub.data.ai.tools.local.IMAGE_GENERATION_TOOL_NAME
+import me.rerere.rikkahub.data.ai.tools.local.ImageGenerationContext
 import me.rerere.rikkahub.data.ai.transformers.Base64ImageToLocalFileTransformer
 import me.rerere.rikkahub.data.ai.transformers.DocumentAsPromptTransformer
 import me.rerere.rikkahub.data.ai.transformers.InputMessageTransformer
@@ -61,7 +65,7 @@ private const val TAG = "ChatRequestFactory"
  * 正常对话和压缩用同一份上下文组装请求，系统提示词、工具定义、参数和 sessionId 都相同，
  * 压缩请求的前缀才能和上一轮对话一致，命中提示词缓存。
  */
-class ChatTurnContext(
+class ChatTurnContext internal constructor(
     val settings: Settings,
     val assistant: Assistant,
     val model: Model,
@@ -71,6 +75,7 @@ class ChatTurnContext(
     val workspaceCwd: String?,
     val memories: List<MemoryFile>,
     val tools: List<Tool>,
+    internal val imageGeneration: ImageGenerationContext?,
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -105,22 +110,33 @@ class ChatRequestFactory(
         val model = settings.getChatModelOf(conversation)
             ?: throw IllegalStateException("No chat model selected")
         val provider = model.findProvider(settings.providers) ?: error("Provider not found")
-        return ChatTurnContext(
+        val imageGeneration = ImageGenerationContext()
+        val tools = chatToolFactory.createTools(
             settings = settings,
             assistant = assistant,
             model = model,
+            conversationId = conversation.id,
+            workspaceCwd = conversation.workspaceCwd,
+            imageGeneration = imageGeneration,
+        )
+        val hasImageGeneration = tools.any { it.name == IMAGE_GENERATION_TOOL_NAME }
+        // 助手已指定生图模型时，同一轮只向模型提供这一个生图工具。
+        val requestModel = if (hasImageGeneration) {
+            model.copy(tools = model.tools - BuiltInTools.ImageGeneration)
+        } else {
+            model
+        }
+        return ChatTurnContext(
+            settings = settings,
+            assistant = assistant,
+            model = requestModel,
             providerSetting = provider,
             conversationId = conversation.id,
             conversationSystemPrompt = conversation.customSystemPrompt,
             workspaceCwd = conversation.workspaceCwd,
             memories = if (assistant.enableMemory) memoryRepository.getFiles(assistant.memoryId) else emptyList(),
-            tools = chatToolFactory.createTools(
-                settings = settings,
-                assistant = assistant,
-                model = model,
-                conversationId = conversation.id,
-                workspaceCwd = conversation.workspaceCwd,
-            ),
+            tools = tools,
+            imageGeneration = imageGeneration.takeIf { hasImageGeneration },
         )
     }
 
@@ -136,6 +152,8 @@ class ChatRequestFactory(
         takePendingParts: suspend () -> List<UIMessagePart> = { emptyList() },
         pauseAfterTools: (UIMessage) -> Boolean = { false },
     ): Pair<AgentRequest, AgentHooks> {
+        // 恢复工具时可能早于 prepareStep 执行。在经过 OCR 和上下文裁剪前保留原始图片引用。
+        turn.imageGeneration?.update(messages)
         val request = AgentRequest(
             provider = usageRecorder.wrap(
                 providerManager.getProviderByType(turn.providerSetting),
@@ -150,6 +168,7 @@ class ChatRequestFactory(
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>): StepRequest {
                 Log.i(TAG, "prepareStep: ${turn.model.id}")
+                turn.imageGeneration?.update(messages)
                 return buildStep(turn, messages, processingStatus)
             }
 
@@ -254,7 +273,8 @@ class ChatRequestFactory(
             if (system.isNotBlank()) {
                 add(UIMessage.system(prompt = system).copy(isSynthetic = true))
             }
-            addAll(messages.limitContext(assistant.contextMessageLimit).withContinuationHint())
+            val history = messages.limitContext(assistant.contextMessageLimit).withContinuationHint()
+            addAll(if (Modality.IMAGE in turn.model.inputModalities) history else history.withoutGeneratedImages())
         }.transforms(
             transformers = inputTransformers,
             context = context,
@@ -283,6 +303,20 @@ class ChatRequestFactory(
         )
         return StepRequest(requestMessages, params)
     }
+}
+
+// 纯文本模型仍能收到生成状态。会话中保存的工具结果和图片不受影响。
+private fun List<UIMessage>.withoutGeneratedImages(): List<UIMessage> = map { message ->
+    if (message.parts.none { it is UIMessagePart.Tool && it.toolName == IMAGE_GENERATION_TOOL_NAME }) {
+        return@map message
+    }
+    message.copy(parts = message.parts.map { part ->
+        if (part is UIMessagePart.Tool && part.toolName == IMAGE_GENERATION_TOOL_NAME) {
+            part.copy(output = part.output.filterNot { it is UIMessagePart.Image })
+        } else {
+            part
+        }
+    })
 }
 
 private const val CONTINUATION_HINT =

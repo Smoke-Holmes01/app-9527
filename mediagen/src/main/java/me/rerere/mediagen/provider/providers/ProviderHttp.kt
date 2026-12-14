@@ -1,6 +1,9 @@
 package me.rerere.mediagen.provider.providers
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -43,20 +46,33 @@ internal suspend fun OkHttpClient.executeJson(
     provider: String,
 ): JsonObject =
     withContext(Dispatchers.IO) {
-        newCall(request.withCustomHeaders(setting)).await().use { response ->
-            val text = response.body.string()
-            val body = runCatching { mediaGenerationJson.parseToJsonElement(text).jsonObject }
-                .getOrElse { JsonObject(emptyMap()) }
-            if (!response.isSuccessful) {
-                val error = body.obj("error")
-                throw MediaGenerationApiException(
-                    provider = provider,
-                    statusCode = response.code,
-                    code = error?.string("code") ?: body.string("code") ?: error?.string("type"),
-                    message = error?.string("message") ?: body.string("message") ?: text,
-                )
+        val call = newCall(request.withCustomHeaders(setting))
+        // Stop the HTTP call even if the caller is blocked while reading the response body.
+        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
             }
-            body
+        }
+        try {
+            call.await().use { response ->
+                val text = response.body.string()
+                val body = runCatching { mediaGenerationJson.parseToJsonElement(text).jsonObject }
+                    .getOrElse { JsonObject(emptyMap()) }
+                if (!response.isSuccessful) {
+                    val error = body.obj("error")
+                    throw MediaGenerationApiException(
+                        provider = provider,
+                        statusCode = response.code,
+                        code = error?.string("code") ?: body.string("code") ?: error?.string("type"),
+                        message = error?.string("message") ?: body.string("message") ?: text,
+                    )
+                }
+                body
+            }
+        } finally {
+            canceller.cancel()
         }
     }
 

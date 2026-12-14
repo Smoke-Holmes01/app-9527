@@ -14,10 +14,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,7 @@ import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.db.entity.ManagedFileEntity
 import me.rerere.rikkahub.data.files.ChatDraftStore
 import me.rerere.rikkahub.data.files.FilesManager
 import me.rerere.rikkahub.data.model.Assistant
@@ -87,6 +90,7 @@ class ChatVM(
     private val draftRestored = CompletableDeferred<Boolean>()
     private var savedDraft = ChatDraft()
     private var incomingContentHandled = false
+    private var conversationDeleted = false
 
     // 异步任务 (从ChatService获取，响应式)
     val conversationJob: StateFlow<Job?> =
@@ -114,6 +118,7 @@ class ChatVM(
         launch {
             chatService.conversationDeletedFlow.collect { id ->
                 if (id != _conversationId) return@collect
+                conversationDeleted = true
                 // 草稿文件和附件已经随会话删掉了，这里只清内存
                 savedDraft = ChatDraft()
                 inputState.clearInput()
@@ -182,6 +187,35 @@ class ChatVM(
                     type?.startsWith("image/") == true -> add(UIMessagePart.Image(url = file.toString()))
                     type?.startsWith("video/") == true -> add(UIMessagePart.Video(url = file.toString()))
                     type?.startsWith("audio/") == true -> add(UIMessagePart.Audio(url = file.toString()))
+                }
+            }
+        }
+    }
+
+    suspend fun addImageReference(image: String): Boolean {
+        draftRestored.await()
+        if (conversationDeleted) return false
+
+        var copy: ManagedFileEntity? = null
+        try {
+            withContext(Dispatchers.IO) {
+                copy = filesManager.copyChatImageToUpload(image)
+            }
+            if (conversationDeleted) return false
+            val uri = filesManager.getFile(checkNotNull(copy)).toUri()
+            inputState.exitEditing()
+            inputState.addReferenceImage(uri)
+            copy = null
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        } finally {
+            copy?.let { file ->
+                withContext(NonCancellable) {
+                    runCatching { filesManager.delete(file.id) }
+                        .onFailure { Log.w(TAG, "Failed to remove an unused reference image", it) }
                 }
             }
         }

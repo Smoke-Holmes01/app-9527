@@ -305,7 +305,7 @@ internal fun MediaCreationComposer(
     }
 
     if (showModels) {
-        ModelSheet(
+        MediaModelSheet(
             providers = providers,
             selectedModelId = draft.modelId,
             onSelect = { provider, model ->
@@ -753,7 +753,7 @@ private fun AssetPickerSheet(
 // ---- 模型 ----
 
 @Composable
-private fun ModelSheet(
+internal fun MediaModelSheet(
     providers: List<MediaGenerationProviderSetting>,
     selectedModelId: Uuid?,
     onSelect: (MediaGenerationProviderSetting, MediaGenerationModel) -> Unit,

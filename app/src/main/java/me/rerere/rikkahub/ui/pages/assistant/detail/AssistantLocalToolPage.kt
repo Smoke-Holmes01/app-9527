@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,24 +31,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.rerere.ui.toast.ToastType
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowRight01
 import me.rerere.hugeicons.stroke.Calendar03
 import me.rerere.hugeicons.stroke.ChartLineData01
 import me.rerere.hugeicons.stroke.ClipboardPaste
 import me.rerere.hugeicons.stroke.Clock01
+import me.rerere.hugeicons.stroke.Image02
 import me.rerere.hugeicons.stroke.JavaScript
 import me.rerere.hugeicons.stroke.MessageQuestion
 import me.rerere.hugeicons.stroke.SmartPhone01
 import me.rerere.hugeicons.stroke.Tap01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
-import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
+import me.rerere.rikkahub.data.datastore.SettingsStore
+import me.rerere.rikkahub.data.datastore.resolvedImageGenerationProviders
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.phoneuse.PhoneUseManager
-import me.rerere.rikkahub.phoneuse.isPhoneUseCheckedInSystem
 import me.rerere.rikkahub.phoneuse.isFloatingChatWindowOn
+import me.rerere.rikkahub.phoneuse.isPhoneUseCheckedInSystem
 import me.rerere.rikkahub.ui.components.nav.BackButton
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.ui.CardGroupIcon
@@ -57,13 +61,17 @@ import me.rerere.rikkahub.ui.components.ui.permission.rememberPermissionState
 import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.context.LocalNavController
 import me.rerere.rikkahub.ui.context.LocalToaster
+import me.rerere.rikkahub.ui.pages.mediacreation.MediaModelSheet
+import me.rerere.rikkahub.ui.pages.setting.components.typeName
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.hasUsageStatsPermission
 import me.rerere.rikkahub.utils.openAccessibilitySettings
 import me.rerere.rikkahub.utils.openUsageAccessSettings
+import me.rerere.ui.toast.ToastType
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
+import kotlin.uuid.Uuid
 
 @Composable
 fun AssistantLocalToolPage(id: String) {
@@ -94,7 +102,8 @@ fun AssistantLocalToolPage(id: String) {
         AssistantLocalToolContent(
             innerPadding = innerPadding,
             assistant = assistant,
-            onUpdate = { vm.update(it) }
+            onUpdateLocalTool = vm::updateLocalTool,
+            onUpdateImageGeneration = vm::updateImageGeneration,
         )
     }
 }
@@ -103,12 +112,28 @@ fun AssistantLocalToolPage(id: String) {
 private fun AssistantLocalToolContent(
     innerPadding: PaddingValues,
     assistant: Assistant,
-    onUpdate: (Assistant) -> Unit
+    onUpdateLocalTool: (LocalToolOption, Boolean) -> Unit,
+    onUpdateImageGeneration: (enabled: Boolean?, modelId: Uuid?) -> Unit,
 ) {
     val context = LocalContext.current
     val toaster = LocalToaster.current
     val navController = LocalNavController.current
     val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
+    val imageProviders = remember(settings.mediaGenerationProviders, settings.providers) {
+        settings.resolvedImageGenerationProviders()
+    }
+    val imageModelId = assistant.imageGenerationModelId
+    val imageModelLabel = imageProviders.firstNotNullOfOrNull { provider ->
+        provider.models.find { it.id == imageModelId }?.let { model ->
+            val modelName = model.displayName.ifBlank { model.modelId }
+            val providerName = provider.name.ifBlank { provider.typeName }
+            "$modelName · $providerName"
+        }
+    }
+    val imageGenerationEnabled = LocalToolOption.ImageGeneration in assistant.localTools
+    var showImageModels by rememberSaveable { mutableStateOf(false) }
+    var enableImageGenerationOnSelection by rememberSaveable { mutableStateOf(false) }
     val phoneUseManager: PhoneUseManager = koinInject()
     val phoneUseServiceOn = phoneUseManager.controller.collectAsStateWithLifecycle().value != null
     // 系统设置里勾选着但服务没连上：被系统停掉了，要关掉重开。从系统设置回来时重新读
@@ -168,12 +193,7 @@ private fun AssistantLocalToolContent(
             calendarPermissionState.requestPermissions()
             return
         }
-        val newLocalTools = if (enabled) {
-            assistant.localTools + option
-        } else {
-            assistant.localTools - option
-        }
-        onUpdate(assistant.copy(localTools = newLocalTools))
+        onUpdateLocalTool(option, enabled)
     }
 
     fun CardGroupScope.toolItem(
@@ -300,5 +320,60 @@ private fun AssistantLocalToolContent(
                 )
             }
         }
+        CardGroup {
+            switchItem(
+                checked = imageGenerationEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled && imageModelLabel == null) {
+                        enableImageGenerationOnSelection = true
+                        showImageModels = true
+                    } else {
+                        onUpdateImageGeneration(enabled, null)
+                    }
+                },
+                leadingContent = { CardGroupIcon(HugeIcons.Image02) },
+                headlineContent = { Text(stringResource(R.string.setting_page_built_in_tools_image_generation)) },
+            )
+            item(
+                onClick = {
+                    enableImageGenerationOnSelection = false
+                    showImageModels = true
+                },
+                headlineContent = { Text(stringResource(R.string.media_creation_page_select_model)) },
+                supportingContent = {
+                    val label = imageModelLabel ?: stringResource(
+                        when {
+                            imageModelId != null -> R.string.error_title_tool_unavailable
+                            imageProviders.isEmpty() -> R.string.media_creation_page_no_models
+                            else -> R.string.media_creation_page_select_model_first
+                        },
+                    )
+                    Text(
+                        text = label,
+                        color = if (imageModelLabel == null && imageModelId != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                },
+                trailingContent = { Icon(HugeIcons.ArrowRight01, contentDescription = null) },
+            )
+        }
+    }
+    if (showImageModels) {
+        MediaModelSheet(
+            providers = imageProviders,
+            selectedModelId = imageModelId,
+            onSelect = { _, model ->
+                onUpdateImageGeneration(true.takeIf { enableImageGenerationOnSelection }, model.id)
+                showImageModels = false
+            },
+            onManage = {
+                showImageModels = false
+                navController.navigate(Screen.SettingMedia)
+            },
+            onDismiss = { showImageModels = false },
+        )
     }
 }

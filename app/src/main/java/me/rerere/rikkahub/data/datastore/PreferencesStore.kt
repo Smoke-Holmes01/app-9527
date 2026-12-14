@@ -34,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.rikkahub.AppScope
+import me.rerere.rikkahub.data.ai.tools.local.LocalToolOption
 import me.rerere.rikkahub.data.datastore.migration.PreferenceStoreV1Migration
 import me.rerere.rikkahub.data.datastore.migration.PreferenceStoreV2Migration
 import me.rerere.rikkahub.data.datastore.migration.PreferenceStoreV3Migration
@@ -313,6 +314,33 @@ class SettingsStore internal constructor(
     suspend fun updateAssistantWebSearch(assistantId: Uuid, enabled: Boolean) {
         updateAssistant(assistantId) { it.copy(enableWebSearch = enabled) }
     }
+
+    suspend fun updateAssistantLocalTool(assistantId: Uuid, option: LocalToolOption, enabled: Boolean) {
+        updateAssistant(assistantId) { assistant ->
+            assistant.copy(localTools = assistant.localTools.withTool(option, enabled))
+        }
+    }
+
+    suspend fun updateAssistantImageGeneration(assistantId: Uuid, enabled: Boolean?, modelId: Uuid?) {
+        updateAssistant(assistantId) { assistant ->
+            val localTools = if (enabled == null) {
+                assistant.localTools
+            } else {
+                assistant.localTools.withTool(LocalToolOption.ImageGeneration, enabled)
+            }
+            assistant.copy(
+                localTools = localTools,
+                imageGenerationModelId = modelId ?: assistant.imageGenerationModelId,
+            )
+        }
+    }
+
+    private fun List<LocalToolOption>.withTool(option: LocalToolOption, enabled: Boolean): List<LocalToolOption> =
+        when {
+            !enabled -> filterNot { it == option }
+            option in this -> this
+            else -> this + option
+        }
 
     suspend fun updateAssistantMcpServers(assistantId: Uuid, mcpServers: Set<Uuid>) {
         updateAssistant(assistantId) { it.copy(mcpServers = mcpServers) }
